@@ -27,7 +27,7 @@ Use case: stylized-concept. A single texture atlas for three game mode cards in 
 
 ### 大厅与完赛
 
-大厅播放国服经典主界面曲《跑跑卡丁车》（`title_original.ogg`）。成绩揭晓播放一次 `game_result.ogg`。两段录音取自 P3553 的 `sound_bgm_main.rho`，以原始双声道 Ogg Vorbis 数据封装在本地。[客户端界面音乐资源](https://github.com/kbl13350/KartSim/blob/6c631c8ca1c8ad5986823602b1b5da181052a9e4/mirror/p3553/sound_bgm_main.rho)
+大厅播放国服经典主界面曲《跑跑卡丁车》（`title_original.ogg`）。赛车刹停后，结算倒计时播放 `game_end.ogg`。成绩揭晓时播放 `game_result.ogg`。三段录音取自 P3553 的 `sound_bgm_main.rho`，以原始双声道 Ogg Vorbis 数据封装在本地。[客户端界面音乐资源](https://github.com/kbl13350/KartSim/blob/6c631c8ca1c8ad5986823602b1b5da181052a9e4/mirror/p3553/sound_bgm_main.rho)
 
 结算卡的国服“结果”字样来自 `stage_gameFinalIndi.rho`。领奖台车手画面用游戏角色的骨骼、动作和表情贴图渲染为透明 WebP。普通完赛使用 f10，庆祝使用皮蛋和黑妞的 f09、宝宝的 f25、小乖的 f22。减少动态效果时使用对应静帧。网页版实现了冲线旗动画、名次揭晓和分圈计时卡。[端游结算画面资源](https://github.com/kbl13350/KartSim/blob/6c631c8ca1c8ad5986823602b1b5da181052a9e4/mirror/p3553/stage_gameFinalIndi.rho) · [客户端角色资源](https://github.com/kbl13350/KartSim/tree/6c631c8ca1c8ad5986823602b1b5da181052a9e4/mirror/p3553)
 

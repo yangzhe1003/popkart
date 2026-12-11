@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#101621">
   <title>跑跑卡丁车 · 竞速大厅</title>
   <link rel="icon" href="assets/dao-avatar.webp">
-  <link rel="stylesheet" href="style.css?v=11">
+  <link rel="stylesheet" href="style.css?v=12">
   <script defer src="assets/route.js"></script>
   <script defer src="assets/track-routes.js"></script>
   <script defer src="tracks.js?v=10"></script>
@@ -18,10 +18,10 @@
   <script defer src="assets/audio/samples.js?v=2"></script>
   <script defer src="assets/audio/item-samples.js"></script>
   <script defer src="audio.js?v=11"></script>
-  <script defer src="item-race.js?v=6"></script>
+  <script defer src="item-race.js?v=12"></script>
   <link rel="stylesheet" href="finish-view.css?v=11">
   <script defer src="finish-view.js?v=11"></script>
-  <script defer src="app.js?v=11"></script>
+  <script defer src="app.js?v=12"></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -90,7 +90,11 @@
     <div class="hud-top"><div class="race-title"><span class="checkers"></span><b>城镇高速公路</b><small id="race-mode-name"></small></div><button id="pause" class="icon-btn" aria-label="暂停比赛"><svg><use href="#i-pause"/></svg></button></div>
     <div class="left-hud"><div id="place" hidden><b class="place-value" id="rank-number">4</b><b class="place-total"> / 4</b></div><div class="lap-box"><span>LAP</span><strong id="lap"></strong></div><div class="race-clock" id="timer">00:00.00</div></div>
     <div class="corner-map"><svg id="race-map" viewBox="0 0 104 110" role="img" aria-label="赛道小地图"></svg></div>
-    <button id="finish-call" aria-label="冲线！查看比赛结果" hidden><span class="finish-stripe"><b>FINISH!</b></span></button>
+    <div id="finish-call" role="status" aria-label="已冲过终点" hidden><span class="finish-stripe"><b>FINISH!</b></span></div>
+    <div id="finish-wait" hidden>
+      <div class="finish-countdown" role="timer" aria-label="距比赛结算的秒数"><span>结算倒计时</span><strong id="finish-count">10</strong></div>
+      <button type="button" id="show-result">查看成绩</button>
+    </div>
     <div class="center-call" id="call" role="status"></div>
     <div class="tacho" aria-label="速度表"><i class="tacho-needle"></i><i class="tacho-boost"></i><div class="tacho-readout" aria-hidden="true"><i></i><i></i><i></i></div><output id="speed" class="screen-reader">000</output></div>
     <div class="nitro-slots" aria-hidden="true"><i class="slot-primary"></i><i class="slot-reserve"></i></div>

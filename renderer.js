@@ -320,7 +320,7 @@
         if(distant!==actor.distantWheels){
           window.KartWheels.setDistant(actor.wheels,distant);actor.distantWheels=distant;
         }
-        this.drawActor(actor,p.x,p.y,p.z,heading,p.grade,angle(next.heading-p.heading)*2,rival.speed,rival.gear?.boostUntil>r.elapsed?1:0,dt);
+        this.drawActor(actor,p.x,p.y,p.z,heading,p.grade,angle(next.heading-p.heading)*2,rival.speed,!rival.finish && rival.gear?.boostUntil>r.worldTime ? 1 : 0,dt);
       }
       if(r.items)this.itemView.draw(r,this.actors);
       if(r.drift && dt>0 && r.speed>12){

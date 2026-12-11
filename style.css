@@ -292,19 +292,26 @@ dialog{width:min(450px,calc(100vw - 32px));max-height:88svh;border:1px solid #47
   .driver-actions button{flex:none;padding:7px 12px}
 }
 
-/* The finish flag crosses the frozen race view while the result is recorded. */
-#race-screen.has-finished > :not(#world):not(#finish-call){visibility:hidden}
-#finish-call{position:absolute;inset:0;z-index:10;width:100%;height:100%;display:grid;place-items:center;overflow:hidden}
-#finish-call:focus-visible{outline-offset:-5px}
+#race-screen.running-out > :is(.touch-pad,.nitro-hud,.nitro-slots,#item-tray,#call),
+#race-screen.has-finished > :not(#world){visibility:hidden}
+#finish-call,#finish-wait{position:absolute;z-index:5;top:21%;left:50%;transform:translateX(-50%);display:grid;justify-items:center}
+#finish-call{pointer-events:none}
+#finish-wait{gap:5px}
+.finish-countdown{display:flex;align-items:center;gap:12px;white-space:nowrap;padding:4px 13px;
+  background:#101d33ec;border-block:2px solid #ffd948;box-shadow:0 3px 0 #0a172b99}
+.finish-countdown span{font-size:13px;font-weight:750;color:#eef4ff}
+.finish-countdown strong{font:italic 900 34px/1.1 Arial,sans-serif;color:#ffe26d;min-width:2ch;text-align:center;font-variant-numeric:tabular-nums}
+#show-result{padding:6px 13px;font-size:12px;font-weight:700;color:#fff;background:#12223be6;border:1px solid #a4b7cd;border-radius:3px}
+#show-result:hover,#show-result:focus-visible{border-color:#ffe26d;color:#ffe26d}
 .finish-stripe{position:relative;display:grid;place-items:center;isolation:isolate;
-  width:clamp(235px,48vw,540px);height:clamp(70px,11vw,118px);transform:skewX(-12deg);
+  width:clamp(175px,31vw,360px);height:clamp(46px,7vw,78px);transform:skewX(-12deg);
   border-block:3px solid #ffd948;background:linear-gradient(90deg,#111c33ef,#102546f5 50%,#111c33ef);
   box-shadow:0 5px 0 #0a172ba8;animation:finish-flag-in .27s cubic-bezier(.15,.8,.22,1) both}
 .finish-stripe::before,.finish-stripe::after{content:"";position:absolute;inset-block:0;width:18%;z-index:-1;
   background:repeating-conic-gradient(#e7effd 0 25%,transparent 0 50%) left center/22px 22px;opacity:.78}
 .finish-stripe::before{left:0;mask-image:linear-gradient(90deg,#000,transparent)}
 .finish-stripe::after{right:0;mask-image:linear-gradient(270deg,#000,transparent)}
-.finish-stripe b{font:italic 950 clamp(40px,7.5vw,84px)/1 Arial,sans-serif;
+.finish-stripe b{font:italic 950 clamp(31px,5.3vw,58px)/1 Arial,sans-serif;
   color:#ffe26d;letter-spacing:-.04em;text-shadow:0 3px #a26a21,2px 5px #071425;transform:skewX(8deg)}
 @keyframes finish-flag-in{from{clip-path:inset(0 100% 0 0);opacity:0}to{clip-path:inset(0);opacity:1}}
 @media(prefers-reduced-motion:reduce){.finish-stripe{animation:none}}

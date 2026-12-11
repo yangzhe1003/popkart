@@ -127,7 +127,7 @@
       }
     }
     drawBoxes(r){
-      const {length}=r.course,now=r.elapsed,dummy=this.transform;
+      const {length}=r.course,now=r.worldTime,dummy=this.transform;
       let count=0;
       for(const box of r.items.boxes){
         if(box.readyAt>now)continue;
@@ -142,7 +142,7 @@
       this.crates.count=count;this.crates.instanceMatrix.needsUpdate=true;
     }
     drawPeel(obj,peel,r){
-      const age=r.elapsed-peel.start,place=r.course.pose(peel.distance,peel.lane);
+      const age=r.worldTime-peel.start,place=r.course.pose(peel.distance,peel.lane);
       const flight=clamp01(age/.32),bounce=clamp01((age-.32)/.26);
       const along=1.9*(1-flight),hop=(1-flight)*.8+Math.sin(flight*Math.PI)*1.15+.48*Math.sin(Math.PI*bounce);
       obj.position.set(place.x+Math.sin(place.heading)*along,place.y+.04+hop,place.z+Math.cos(place.heading)*along);
@@ -155,7 +155,7 @@
       skin.scale.set(1.19+.15*squash,1.12-.20*squash,1.19+.15*squash);
     }
     drawFly(obj,fly,r){
-      const now=r.elapsed,miss=fly.target===null;
+      const now=r.worldTime,miss=fly.target===null;
       const start=miss?fly.at:fly.start,duration=miss?.72:fly.arrival-start,t=clamp01((now-start)/duration);
       const forward=miss?Math.max(0,fly.car.speed)*duration+16:fly.target.distance-fly.distance;
       const sideways=miss?1.7:fly.target.lane-fly.lane;
@@ -191,7 +191,7 @@
       this.particles.add(2,x,y,z,s,s*flat,.18,tint,(1-t)*.9);
     }
     drawEvent(e,r,actors){
-      const age=r.elapsed-e.at;if(age<0||Math.hypot(e.x-r.x,e.z-r.z)>240)return;
+      const age=r.worldTime-e.at;if(age<0||Math.hypot(e.x-r.x,e.z-r.z)>240)return;
       const fx=this.particles,carIndex=r.items.cars.indexOf(e.car),actor=actors[carIndex];
       if(!actor)return;
       const body=actor.root.position;
@@ -223,7 +223,7 @@
       }
     }
     drawCar(r,car,actor,index){
-      const now=r.elapsed,gear=car.gear,shell=this.shells[index];
+      const now=r.worldTime,gear=car.gear,shell=this.shells[index];
       const hit=gear.hitUntil>now,water=hit && gear.hitKind==='fly',spin=hit && gear.hitKind==='banana';
       const phase=hit?clamp01(1-(gear.hitUntil-now)/(water?1.35:.9)):0;
       const lift=water?(this.reduced?.55:1.48)*smooth(phase/.19)*smooth((1-phase)/.22):0;
@@ -262,7 +262,7 @@
       this.airborne.length=0;
       this.airborne.push(...items.flies);
       for(const e of items.effects){
-        if(e.kind==='launch' && e.target===null && r.elapsed-e.at<.72)this.airborne.push(e);
+        if(e.kind==='launch' && e.target===null && r.worldTime-e.at<.72)this.airborne.push(e);
       }
       this.drawObjects(this.flies,this.fly,this.airborne,(obj,fly)=>this.drawFly(obj,fly,r));
       for(let i=0;i<items.cars.length;i++)this.drawCar(r,items.cars[i],actors[i],i);

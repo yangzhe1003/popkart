@@ -41,7 +41,7 @@
     emit(kind, item, car, {position=car, source, target, text, sound}={}) {
       const {distance,lane} = position;
       const point = position === this.race ? position : position.point || this.race.course.pose(distance,lane);
-      const effect = {kind,item,car,at:this.race.elapsed,distance,lane,x:point.x,y:point.y,z:point.z};
+      const effect = {kind,item,car,at:this.race.worldTime,distance,lane,x:point.x,y:point.y,z:point.z};
       if (source) effect.source = source;
       if (target !== undefined) effect.target = target;
       if (this.effects.length >= 40) this.effects.shift();
@@ -58,7 +58,7 @@
       return front;
     }
     collect(car) {
-      const {gear} = car, now = this.race.elapsed;
+      const {gear} = car, now = this.race.worldTime;
       const travel = car.distance - gear.lastDistance;
       if (travel <= 0 || gear.slots.length >= 2) return;
       const {length} = this.race.course;
@@ -83,8 +83,8 @@
       pickup.slot=gear.slots.length-1;
     }
     use(car) {
-      const race = this.race, now = race.elapsed, gear = car.gear;
-      if (race.countdown > 0 || race.done || car.finish || gear.hitUntil > now || !gear.slots.length) return;
+      const race = this.race, now = race.worldTime, gear = car.gear;
+      if (race.countdown > 0 || car.finish || gear.hitUntil > now || !gear.slots.length) return;
       const item = gear.slots.shift(), player = car === race;
       if (item === 'boost') {
         gear.boostDuration = car.kart?.itemBoost?.duration ?? 2.8;
@@ -111,7 +111,7 @@
       gear.nextUse = now + .9 + Math.random() * .9;
     }
     hit(car, kind, owner) {
-      const race = this.race, now = race.elapsed, gear = car.gear;
+      const race = this.race, now = race.worldTime, gear = car.gear;
       if (car.finish || gear.immuneUntil > now) return;
       if (gear.shieldUntil > now) {
         gear.shieldUntil = 0;
@@ -131,7 +131,7 @@
       gear.hitEffect = this.emit('hit',kind,car,{source:owner,text,sound:text ? 'hit' : undefined});
     }
     update() {
-      const race = this.race, now = race.elapsed, {length} = race.course;
+      const race = this.race, now = race.worldTime, {length} = race.course;
       while (this.effects.length && now - this.effects[0].at >= 1.5) this.effects.shift();
       for (const car of this.cars) {
         const gear = car.gear;

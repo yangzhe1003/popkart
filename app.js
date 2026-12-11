@@ -36,7 +36,10 @@
   const audio = new window.KartAudio();
   audio.music.setVolume(loadLocal('musicVolume',.55));
   const lobbySong={id:'title_original',title:'跑跑卡丁车',trim:.596};
+  const countdownSong={id:'game_end',title:'完赛倒计时',trim:.708,loop:false};
   const resultSong={id:'game_result',title:'比赛结果',trim:.589,loop:false};
+  const finishWaitSeconds=10;
+  let finishSheet='',finishRemaining=null;
   let observedContext=null;
   function refreshKeys(){keys.clear();for(const k of keyboard)keys.add(k);for(const k of touch.values())keys.add(k);}
   function clearKeys(){keyboard.clear();touch.clear();keys.clear();document.querySelectorAll('.pushed').forEach(b=>b.classList.remove('pushed'));}
@@ -73,7 +76,7 @@
     muted=!muted;saveLocal('muted',muted);soundIcon();
     if(muted){quiet();return;}
     if(state==='lobby'||state==='finished')syncMenuMusic(true);
-    else{armSound();if(state==='racing' && !race.countdown)audio.music.play();}
+    else{armSound();if(onTrack() && !race.countdown)audio.music.play();}
   };
   // Browsers that allow autoplay start at entry. On fresh visits the first
   // ordinary lobby interaction unlocks the same music without another prompt.
@@ -187,9 +190,9 @@
     catch(error){await Promise.allSettled(tasks);throw error;}
   }
   async function loadWorld(){
-    await Promise.all([window.Race3D||script('vendor/three.min.js'),window.KartModels||script('assets/models.js?v=8'),window.KartPhysics||script('driving.js?v=6')]);
+    await Promise.all([window.Race3D||script('vendor/three.min.js'),window.KartModels||script('assets/models.js?v=8'),window.KartPhysics||script('driving.js?v=12')]);
     await Promise.all([window.KartWheels||script('kart-wheels.js?v=8'),window.KartFinish||script('kart-finish.js?v=8'),window.KartExhaust||script('kart-exhaust.js?v=9')]);
-    if(!window.KartView)await script('renderer.js?v=9');
+    if(!window.KartView)await script('renderer.js?v=12');
     view=new window.KartView($('world'));await view.init();
   }
   async function loadTrack(track){
@@ -201,7 +204,7 @@
     delete window.KartTrackModels[track.id];
   }
   function loadItemView(){
-    return Promise.all([window.KartItemArt||script('assets/item-scene.js'),window.KartItemView||script('item-view.js?v=9')]);
+    return Promise.all([window.KartItemArt||script('assets/item-scene.js'),window.KartItemView||script('item-view.js?v=12')]);
   }
   async function prepareLineup(){
     const raceView=view;
@@ -362,34 +365,40 @@
     if($('rank-number').textContent!==String(race.rank))$('rank-number').textContent=race.rank;
     $('nitro-fill').style.width=(race.bottles>=2?146:race.charge*146)+'px';$('nitro-title').textContent='N₂O × '+race.bottles;
     $('drift-label').textContent=race.boost>0?'氮气加速':race.drift?'正在集气':race.bottles?'Ctrl 释放':'漂移集气';
-    if(race.items)updateItems();
+    if(race.items && !race.done)updateItems();
     race.rivals.forEach((r,i)=>{const p=race.course.pose(r.distance,r.lane);shiftDot(dots[i],p.x,p.z);});shiftDot(dots[dots.length-1],race.x,race.z);
     const count=Math.ceil(race.countdown),word=count?String(count):noticeTime>0?notice:race.turnBack>1?'逆向行驶':'';
     $('call').textContent=word;$('call').classList.toggle('notice',word.length>3);
   }
+  function onTrack(){return state==='racing'||state==='runout';}
   function frame(now){
-    if(state!=='racing')return;
+    if(!onTrack())return;
     const frameTime=Math.max(0,(now-lastFrame)/1000);lastFrame=now;
     view.tuneResolution(frameTime);
     let left=Math.min(.12,frameTime);
     const dt=left;noticeTime=Math.max(0,noticeTime-dt);
-    while(left>1e-7&&!race.done){
+    while(left>1e-7){
       const step=Math.min(1/90,left);
-      race.update(step,keys);
+      if(race.done)race.coastAfterFinish(step);
+      else race.update(step,keys);
       view.updateCamera(race,step,false);
       left-=step;
     }
     events();view.draw(race,dt);lastHud+=dt;
-    if(lastHud>.032||race.done){updateHUD();if(!muted)audio.raceSound(race);lastHud=0;}
-    if(race.done){finish();return;}raf=requestAnimationFrame(frame);
+    if(race.done && state==='racing')finish();
+    if(lastHud>.032 || (race.done && race.speed===0 && finishRemaining===null)){
+      updateHUD();if(!muted && finishRemaining===null)audio.raceSound(race);lastHud=0;
+    }
+    if(state==='runout')updateFinishWait(frameTime);
+    if(onTrack())raf=requestAnimationFrame(frame);
   }
   function pause(){
-    if(state!=='racing')return;state='paused';cancelAnimationFrame(raf);quiet();clearKeys();
+    if(!onTrack())return;state='paused';cancelAnimationFrame(raf);quiet();clearKeys();
     trayAnimations().forEach(animation=>animation.pause());
     showDialog('pause','PAUSED','比赛暂停','<p class="muted-text">'+race.track.name+' · '+race.driver.name+' · '+selectedKart.name+' · '+modes[mode]+' · '+fmt(race.elapsed)+'</p>',[['继续比赛',resume,true],['重新开始',start],['返回大厅',lobby]]);
   }
   function resume(){
-    if(state!=='paused')return;armSound();closeDialog();state='racing';clearKeys();
+    if(state!=='paused')return;armSound();closeDialog();state=race.done?'runout':'racing';clearKeys();
     if(!muted && !race.countdown)audio.music.play();
     trayAnimations().forEach(animation=>animation.play());
     lastFrame=performance.now();raf=requestAnimationFrame(frame);
@@ -403,35 +412,50 @@
     audio.music.selectSong(lobbySong,script);
     syncMenuMusic();soundIcon();
   }
-  let finishTimer=0;
   function clearFinishCall(){
-    clearTimeout(finishTimer);finishTimer=0;
-    const call=$('finish-call');call.hidden=true;call.onclick=null;
-    $('race-screen').classList.remove('has-finished');
+    finishRemaining=null;finishSheet='';
+    $('finish-call').hidden=true;$('finish-wait').hidden=true;
+    $('race-screen').classList.remove('running-out','has-finished');
   }
   function finish(){
     if(state!=='racing')return;
-    state='finished';quiet();clearKeys();
-    audio.music.selectSong(resultSong,script);syncMenuMusic();
+    state='runout';clearKeys();
+    if(race.items)audio.endItemBoost(race);
     const entry={mode,track:race.track.id,kart:selectedKart.id,driver:race.driver.id,time:race.elapsed,bestLap:Math.min(...race.laps),date:Date.now(),rank:race.rank};
     const sameEvent=r=>r.track===entry.track&&r.mode===mode;
     const results=records.filter(sameEvent);
     const best=results.every(r=>r.time>entry.time);
     results.push(entry);results.sort((a,b)=>a.time-b.time);
     records=records.filter(r=>!sameEvent(r)).concat(results.slice(0,100));saveLocal('records',records);
-    const sheet=window.KartFinishView.render({race,kart:race.kart,best,formatTime:fmt,modeName:modes[mode]});
-    const call=$('finish-call');
-    $('race-screen').classList.add('has-finished');
-    function reveal(){
-      clearTimeout(finishTimer);finishTimer=0;
-      call.onclick=null;call.hidden=true;
-      showDialog('finish','','比赛结算',sheet,[['再跑一场',start,true],['返回大厅',lobby]]);
-      window.KartFinishView.replay($('popup'));
-    }
-    if(reducedMotion.matches){reveal();return;}
-    call.hidden=false;call.onclick=reveal;call.focus({preventScroll:true});
-    finishTimer=setTimeout(reveal,920);
+    finishSheet=window.KartFinishView.render({race,kart:race.kart,best,formatTime:fmt,modeName:modes[mode]});
+    $('race-screen').classList.add('running-out');
+    $('finish-call').hidden=false;
+    updateHUD();
   }
+  function updateFinishWait(frameTime){
+    if(race.runoutTime>=.92)$('finish-call').hidden=true;
+    if(race.speed!==0)return;
+    if(finishRemaining===null){
+      finishRemaining=finishWaitSeconds;
+      $('finish-call').hidden=true;$('finish-wait').hidden=false;
+      quiet();audio.music.selectSong(countdownSong,script);
+      if(!muted)audio.music.play();
+    }else{
+      finishRemaining=Math.max(0,finishRemaining-frameTime);
+    }
+    const seconds=String(Math.ceil(finishRemaining)),counter=$('finish-count');
+    if(counter.textContent!==seconds)counter.textContent=seconds;
+    if(finishRemaining===0)showResult();
+  }
+  function showResult(){
+    if(state!=='runout'||finishRemaining===null)return;
+    state='finished';cancelAnimationFrame(raf);quiet();
+    $('finish-wait').hidden=true;$('race-screen').classList.add('has-finished');
+    audio.music.selectSong(resultSong,script);syncMenuMusic();
+    showDialog('finish','','比赛结算',finishSheet,[['再跑一场',start,true],['返回大厅',lobby]]);
+    window.KartFinishView.replay($('popup'));
+  }
+  $('show-result').onclick=showResult;
   $('pause').onclick=pause;
   function press(code){
     if(state!=='racing'||race.countdown>0)return;
@@ -442,20 +466,22 @@
   }
   window.addEventListener('keydown',e=>{
     if(state==='paused'&&(e.code==='Escape'||e.code==='KeyP')){e.preventDefault();if(!e.repeat)resume();return;}
-    if(state!=='racing'||!keysUsed.has(e.code))return;
+    if(!onTrack()||!keysUsed.has(e.code))return;
+    if(e.code==='Space' && e.target===$('show-result') && !e.repeat)return;
     e.preventDefault();if(['Escape','KeyP'].includes(e.code)){if(!e.repeat)pause();return;}
+    if(state==='runout')return;
     if(!keyboard.has(e.code)&&!e.repeat)press(e.code);keyboard.add(e.code);refreshKeys();
   });
-  window.addEventListener('keyup',e=>{keyboard.delete(e.code);refreshKeys();if(state==='racing'&&keysUsed.has(e.code))e.preventDefault();});
-  window.addEventListener('blur',()=>{clearKeys();if(state==='racing')pause();});
+  window.addEventListener('keyup',e=>{keyboard.delete(e.code);refreshKeys();if(onTrack()&&keysUsed.has(e.code))e.preventDefault();});
+  window.addEventListener('blur',()=>{clearKeys();if(onTrack())pause();});
   document.addEventListener('visibilitychange',()=>{
-    if(document.hidden){if(state==='racing')pause();else audio.music.pause();}
+    if(document.hidden){if(onTrack())pause();else audio.music.pause();}
     else syncMenuMusic();
   });
   window.addEventListener('pagehide',()=>audio.music.pause());
   window.addEventListener('pageshow',()=>syncMenuMusic());
   document.querySelectorAll('[data-control]').forEach(b=>{
-    b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);touch.set(e.pointerId,b.dataset.control);refreshKeys();press(b.dataset.control);b.classList.add('pushed');};
+    b.onpointerdown=e=>{if(state!=='racing')return;e.preventDefault();b.setPointerCapture(e.pointerId);touch.set(e.pointerId,b.dataset.control);refreshKeys();press(b.dataset.control);b.classList.add('pushed');};
     const up=e=>{touch.delete(e.pointerId);refreshKeys();if(!keys.has(b.dataset.control))b.classList.remove('pushed');};
     b.onpointerup=up;b.onpointercancel=up;b.onlostpointercapture=up;
   });
