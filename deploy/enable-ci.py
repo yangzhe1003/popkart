@@ -1,4 +1,5 @@
-"""One-time interactive setup on the Jenkins host, followed by a verified release."""
+"""Configure Popkart with host sudo, then deploy and verify the GitHub revision."""
+import argparse
 import base64
 import getpass
 from http.cookiejar import CookieJar
@@ -47,16 +48,20 @@ def provision():
         sys.exit('Jenkins 未确认项目任务创建成功，请查看管理员日志。')
 
 
-def configure():
+def configure(use_jenkins_login):
     marker = ROOT / 'setup/configured'
     token = ROOT / 'setup/trigger-token'
     if marker.exists():
         return
     if not token.stat().st_size:
-        try:
-            provision()
-        except HTTPError as error:
-            sys.exit(f'Jenkins 认证或权限检查失败（HTTP {error.code}），请使用管理员账号重试。')
+        if use_jenkins_login:
+            try:
+                provision()
+            except HTTPError as error:
+                sys.exit(f'Jenkins 认证或权限检查失败（HTTP {error.code}）。')
+        else:
+            print('首次设置将使用服务器 sudo 权限，在 Jenkins 空闲时重启一次以加载 Popkart 任务。', flush=True)
+            subprocess.run(['bash', str(ROOT / 'deploy/provision-host.sh')], check=True)
     if not token.stat().st_size:
         sys.exit('Jenkins 尚未生成项目令牌。')
     gh('variable', 'set', 'JENKINS_URL', '--body', PUBLIC_JENKINS)
@@ -108,7 +113,14 @@ def deploy():
 
 if __name__ == '__main__':
     import fcntl
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--jenkins-login', action='store_true',
+                        help='显式使用 Jenkins 管理员登录方式，在线创建部署任务')
+    options = parser.parse_args()
     with (ROOT / 'setup/configure.lock').open('a') as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        configure()
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            sys.exit('已有初始化命令正在运行。如果旧终端停在登录提示，请先按 Ctrl+C。')
+        configure(options.jenkins_login)
         deploy()

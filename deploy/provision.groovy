@@ -1,4 +1,4 @@
-// Run once in the Jenkins administrative Script Console after installing the site files.
+// Run once during controller startup or interactively in the administrative Script Console.
 // The handoff file is project-specific and accessible only to Jenkins and the SSH account.
 import hudson.model.FreeStyleProject
 import hudson.model.Item
@@ -24,6 +24,7 @@ assert strategy instanceof ProjectMatrixAuthorizationStrategy
 
 def config = new File(root, 'deploy/job.xml')
 def handoff = new File(root, 'setup/trigger-token').toPath()
+if (!Files.exists(handoff)) return
 assert Files.isRegularFile(handoff) && Files.isWritable(handoff)
 assert !Files.isSymbolicLink(handoff)
 if (Files.size(handoff) > 0L) { println 'Project trigger already prepared.'; return }
