@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101621">
+  <title>跑跑卡丁车 · 竞速大厅</title>
+  <link rel="icon" href="assets/dao-avatar.webp">
+  <link rel="stylesheet" href="style.css?v=11">
+  <script defer src="assets/route.js"></script>
+  <script defer src="assets/track-routes.js"></script>
+  <script defer src="tracks.js?v=10"></script>
+  <script defer src="track-picker.js"></script>
+  <script defer src="karts.js?v=8"></script>
+  <script defer src="kart-picker.js"></script>
+  <script defer src="drivers.js"></script>
+  <script defer src="driver-picker.js"></script>
+  <script defer src="assets/audio/samples.js?v=2"></script>
+  <script defer src="assets/audio/item-samples.js"></script>
+  <script defer src="audio.js?v=11"></script>
+  <script defer src="item-race.js?v=6"></script>
+  <link rel="stylesheet" href="finish-view.css?v=11">
+  <script defer src="finish-view.js?v=11"></script>
+  <script defer src="app.js?v=11"></script>
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-flag" viewBox="0 0 24 24"><path d="M4 21V4m0 1c5-4 10 4 16 0v11c-6 4-11-4-16 0" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 6l4 .1V9l-4-.2zm4 3l4 1.2v3l-4-1zm4-2l4 .6v3l-4-.5zm4 3.5l3-.5v3l-3 .6z" fill="currentColor"/></symbol>
+    <symbol id="i-cup" viewBox="0 0 24 24"><path d="M7 4h10v4c0 5-2 7-5 7s-5-2-5-7zm0 2H3v2q0 4 5 4m9-6h4v2q0 4-5 4m-4 3v4m-5 2h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+    <symbol id="i-volume" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zm12-1q4 4 0 8m3-11q7 7 0 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-muted" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zm13 1 5 5m0-5-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-full" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-key" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M5 9h2m2 0h2m2 0h2m2 0h2M5 12h2m2 0h2m2 0h2m2 0h2m-12 4h10" stroke="currentColor" stroke-width="1.5"/></symbol>
+    <symbol id="i-road" viewBox="0 0 24 24"><path d="m7 3-4 18m14-18 4 18M12 3v4m0 3v4m0 3v4" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+    <symbol id="i-garage" viewBox="0 0 24 24"><path d="m3 9 9-6 9 6v11h-3m-12 0H3V9m3 5 1.7-4h8.6l1.7 4v5H6v-5zm0 0h12m-9 2h1m4 0h1" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+    <symbol id="i-time" viewBox="0 0 24 24"><circle cx="12" cy="14" r="7.5" stroke="currentColor" stroke-width="2" fill="none"/><path d="M9 2h6m-3 1v3m6 2 2-2m-8 4v5l3 1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m4 12 5 5L21 5" fill="none" stroke="currentColor" stroke-width="3"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+    <symbol id="i-fast" viewBox="0 0 34 23"><path d="M1 2h7l9 9.5L8 21H1l9-9.5zm12 0h7l9 9.5-9 9.5h-7l9-9.5z" fill="currentColor"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M7 4v16m10-16v16" stroke="currentColor" stroke-width="4"/></symbol>
+    <symbol id="i-drive" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4 10q8 4 16 0m-8 2v8" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+  </svg>
+  <div id="lobby">
+    <header class="topbar">
+      <div class="brand" aria-label="跑跑卡丁车 KartRider"><span class="brand-speed" aria-hidden="true"><i></i><i></i><i></i></span><span class="brand-stack"><b>KART<em>RIDER</em></b><small>跑跑卡丁车</small></span></div>
+      <nav aria-label="大厅导航">
+        <button class="nav-item current" id="nav-lobby"><svg><use href="#i-flag"/></svg>竞速大厅</button>
+        <button class="nav-item" id="nav-records"><svg><use href="#i-cup"/></svg>比赛记录</button>
+      </nav>
+      <div class="top-tools">
+        <button class="icon-btn" id="sound" aria-label="关闭游戏声音" title="关闭游戏声音"><svg><use href="#i-volume"/></svg></button>
+        <button class="icon-btn" id="full" aria-label="进入全屏" title="进入全屏"><svg><use href="#i-full"/></svg></button>
+        <button class="driver-chip" type="button" id="driver-select" aria-haspopup="dialog" aria-controls="driver-dialog" aria-label="更换角色，当前为皮蛋" title="更换角色"><img id="current-driver-avatar" src="assets/drivers/previews/dao.webp" alt=""><span class="driver-identity"><b id="current-driver-name">皮蛋</b><small id="current-kart">棉花糖 C1</small></span><span class="driver-short" aria-hidden="true">角色</span><i aria-hidden="true"></i></button>
+      </div>
+    </header>
+    <main>
+      <section class="hero" data-course="village" aria-labelledby="track-title">
+        <div class="hero-art"></div><div class="hero-shade"></div>
+        <div class="hero-copy">
+          <div class="eyebrow"><span class="checkers"></span><span id="track-kicker">经典赛道</span></div>
+          <h1 id="track-title">城镇高速公路</h1>
+          <div class="track-english">VILLAGE HIGHWAY</div>
+          <div class="track-stats">
+            <span><svg><use href="#i-flag"/></svg><strong id="lap-info">2 圈</strong></span>
+            <span><svg><use href="#i-road"/></svg><strong id="track-distance">3.75 km</strong></span>
+            <span class="difficulty" aria-label="难度 2 级，共 5 级">难度 <b aria-hidden="true"><i class="filled"></i><i class="filled"></i><i></i><i></i><i></i></b></span>
+          </div>
+          <div class="hero-actions"><button class="start-btn" id="start"><span>开始比赛</span><svg><use href="#i-fast"/></svg></button><button class="guide-btn" id="garage" aria-haspopup="dialog" aria-controls="garage-dialog"><svg><use href="#i-garage"/></svg>车库</button><button class="guide-btn" id="guide" aria-label="操作指南" title="操作指南"><svg><use href="#i-key"/></svg><span>操作指南</span></button></div>
+        </div>
+        <div class="route-stamp"><svg class="route-outline" viewBox="0 0 104 110" aria-hidden="true"></svg><span>赛道路线</span></div>
+      </section>
+      <section class="track-section" aria-labelledby="track-list-title">
+        <h2 id="track-list-title">选择赛道</h2>
+        <div id="track-options" role="radiogroup" aria-labelledby="track-list-title"></div>
+      </section>
+      <section class="mode-section" aria-labelledby="mode-title">
+        <div class="section-heading"><span class="slash-mark"></span><h2 id="mode-title">模式选择</h2><small>RACE MODE</small><div class="section-line"></div><span class="mode-counter" aria-hidden="true"><b id="mode-index">01</b> / 04</span></div>
+        <div class="mode-grid" role="group" aria-label="比赛模式">
+          <button class="mode-card card-race selected" data-mode="race" aria-pressed="true"><span class="card-copy"><small>SPEED RACE</small><strong>经典竞速</strong><span>与电脑车手同场竞技</span></span><span class="chosen"><svg><use href="#i-check"/></svg></span></button>
+          <button class="mode-card card-item" data-mode="item" aria-pressed="false"><span class="card-copy"><small>ITEM RACE</small><strong>道具赛</strong><span>抢道具，攻防争先</span></span><span class="chosen"><svg><use href="#i-check"/></svg></span></button>
+          <button class="mode-card card-time" data-mode="time" aria-pressed="false"><span class="card-copy"><small>TIME ATTACK</small><strong>计时挑战</strong><span>刷新个人最快纪录</span></span><span class="chosen"><svg><use href="#i-check"/></svg></span></button>
+          <button class="mode-card card-practice" data-mode="practice" aria-pressed="false"><span class="card-copy"><small>FREE PRACTICE</small><strong>自由练习</strong><span>熟悉赛道与漂移手感</span></span><span class="chosen"><svg><use href="#i-check"/></svg></span></button>
+        </div>
+      </section>
+    </main>
+    <footer><div class="footer-keys"><svg><use href="#i-key"/></svg><span><kbd>↑</kbd> 加速</span><span><kbd>←</kbd><kbd>→</kbd> 转向</span><span><kbd>SHIFT</kbd> 漂移</span><span><kbd>CTRL</kbd> <b id="action-label">氮气</b></span></div><span class="local-state"><i></i> 单机模式</span></footer>
+  </div>
+  <section id="race-screen" hidden aria-label="城镇高速公路比赛">
+    <div id="world"></div><div class="race-edge"></div>
+    <div class="hud-top"><div class="race-title"><span class="checkers"></span><b>城镇高速公路</b><small id="race-mode-name"></small></div><button id="pause" class="icon-btn" aria-label="暂停比赛"><svg><use href="#i-pause"/></svg></button></div>
+    <div class="left-hud"><div id="place" hidden><b class="place-value" id="rank-number">4</b><b class="place-total"> / 4</b></div><div class="lap-box"><span>LAP</span><strong id="lap"></strong></div><div class="race-clock" id="timer">00:00.00</div></div>
+    <div class="corner-map"><svg id="race-map" viewBox="0 0 104 110" role="img" aria-label="赛道小地图"></svg></div>
+    <button id="finish-call" aria-label="冲线！查看比赛结果" hidden><span class="finish-stripe"><b>FINISH!</b></span></button>
+    <div class="center-call" id="call" role="status"></div>
+    <div class="tacho" aria-label="速度表"><i class="tacho-needle"></i><i class="tacho-boost"></i><div class="tacho-readout" aria-hidden="true"><i></i><i></i><i></i></div><output id="speed" class="screen-reader">000</output></div>
+    <div class="nitro-slots" aria-hidden="true"><i class="slot-primary"></i><i class="slot-reserve"></i></div>
+    <div class="nitro-hud"><div class="classic-bar"><i id="nitro-fill"></i></div><div class="nitro-caption"><strong id="nitro-title">N₂O × 0</strong><span id="drift-label">漂移集气</span></div></div>
+    <div id="item-tray" class="item-tray" hidden>
+      <div class="item-message" id="item-message" role="status"><i class="gear-icon" aria-hidden="true"></i><span id="item-message-text"></span></div>
+      <div class="item-pockets" aria-label="道具栏">
+        <div class="item-pocket primary"><i aria-hidden="true"></i><em class="item-used-icon" aria-hidden="true"></em><span><small>当前道具</small><b>空槽</b></span></div>
+        <div class="item-pocket reserve"><i aria-hidden="true"></i><span><small>备用</small><b>空槽</b></span></div>
+      </div>
+      <small class="item-hint"><kbd>Ctrl</kbd> / <kbd>空格</kbd> 使用道具</small>
+    </div>
+    <div class="touch-pad"><div><button data-control="ArrowLeft" aria-label="向左转">◀</button><button data-control="ArrowRight" aria-label="向右转">▶</button></div><div><button data-control="ShiftLeft">漂移</button><button data-control="ControlLeft">氮气</button><button data-control="ArrowDown">刹车</button><button class="gas" data-control="ArrowUp">油门</button></div></div>
+  </section>
+  <dialog id="popup" aria-labelledby="dialog-title"><div class="dialog-head"><span class="slash-mark"></span><div><small id="dialog-kicker"></small><h2 id="dialog-title"></h2></div><button class="icon-btn" id="dialog-close" aria-label="关闭"><svg><use href="#i-close"/></svg></button></div><div id="dialog-body"></div></dialog>
+  <dialog id="garage-dialog" aria-labelledby="garage-title">
+    <header class="dialog-head"><span class="slash-mark"></span><div><small>GARAGE</small><h2 id="garage-title">我的车库</h2></div><button class="icon-btn" id="garage-close" aria-label="关闭车库"><svg><use href="#i-close"/></svg></button></header>
+    <div class="garage-layout">
+      <section class="garage-showcase" aria-labelledby="garage-car-name">
+        <div class="garage-stage"><img alt="" id="garage-preview"></div>
+        <div class="garage-details" aria-live="polite"><div class="garage-meta"><small id="garage-series"></small><span title="平地常规油门极速">极速 <b id="garage-speed"></b></span></div><h3 id="garage-car-name"></h3><p id="garage-trait"></p></div>
+      </section>
+      <div class="garage-browser">
+        <div id="garage-list" role="radiogroup" aria-label="选择赛车"></div>
+        <button class="action-primary" id="garage-equip"></button>
+      </div>
+    </div>
+  </dialog>
+  <dialog id="driver-dialog" aria-labelledby="driver-title">
+    <header class="dialog-head"><span class="slash-mark"></span><div><small>DRIVERS</small><h2 id="driver-title">选择角色</h2></div><button class="icon-btn" id="driver-close" aria-label="关闭角色选择"><svg><use href="#i-close"/></svg></button></header>
+    <div id="driver-list" role="radiogroup" aria-labelledby="driver-title"></div>
+    <div class="driver-actions"><button class="action-secondary" id="driver-cancel">取消</button><button class="action-primary" id="driver-equip">确认出场</button></div>
+  </dialog>
+</body>
+</html>
