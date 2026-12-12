@@ -38,7 +38,7 @@
   const lobbySong={id:'title_original',title:'跑跑卡丁车',trim:.596};
   const countdownSong={id:'game_end',title:'完赛倒计时',trim:.708,loop:false};
   const resultSong={id:'game_result',title:'比赛结果',trim:.589,loop:false};
-  let finishSheet='';
+  let personalBest=false;
   let observedContext=null;
   function refreshKeys(){keys.clear();for(const k of keyboard)keys.add(k);for(const k of touch.values())keys.add(k);
     // A quick lift and re-press can both happen between physics frames.
@@ -160,15 +160,14 @@
       $('dialog-body').append(box);
     }
     if(!popup.open)popup.showModal();
-    if(['pause','finish'].includes(kind))$('dialog-body').querySelector('.action-primary')?.focus();
+    if(kind==='pause')$('dialog-body').querySelector('.action-primary')?.focus();
   }
   function closeDialog(){
     if($('popup').open)$('popup').close();
-    if(modal==='finish')$('dialog-body').replaceChildren();
     modal='';
     if(previousFocus?.isConnected)previousFocus.focus({preventScroll:true});
   }
-  function dismiss(){if(modal==='pause')resume();else if(modal==='finish')lobby();else closeDialog();}
+  function dismiss(){if(modal==='pause')resume();else closeDialog();}
   $('dialog-close').onclick=dismiss;
   $('popup').addEventListener('cancel',e=>{e.preventDefault();dismiss();});
   $('popup').addEventListener('click',e=>{if(e.target!==$('popup'))return;const r=$('popup').getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dismiss();});
@@ -238,7 +237,8 @@
   }
   async function start(){
     if(state==='loading')return;
-    closeDialog();clearFinishCall();clearKeys();quiet();armSound();state='loading';$('start').disabled=true;$('lobby').inert=true;
+    closeDialog();cancelAnimationFrame(raf);clearKeys();quiet();armSound();state='loading';$('start').disabled=true;$('lobby').inert=true;
+    $('results').inert=true;
     const label=$('start').querySelector('span');label.textContent='载入赛道…';document.title='跑跑卡丁车 · 载入赛道';
     try{
       audio.music.select(selectedTrack,script);
@@ -249,7 +249,7 @@
       race=new window.KartPhysics.Race(mode,selectedTrack,selectedKart);
       race.driver=lineup[0].driver;
       race.rivals.forEach((rival,i)=>Object.assign(rival,lineup[i+1]));
-      $('lobby').hidden=true;$('race-screen').hidden=false;window.scrollTo(0,0);
+      clearFinishCall();$('lobby').hidden=true;$('race-screen').hidden=false;window.scrollTo(0,0);
       $('race-mode-name').textContent=modes[mode];document.querySelector('.race-title b').textContent=selectedTrack.name;
       $('race-screen').setAttribute('aria-label',selectedTrack.name+'比赛');state='racing';document.title=selectedTrack.name+' · '+modes[mode];
       notice='';noticeTime=0;itemMessage='';itemMessageIcon='';itemMessageUntil=0;
@@ -262,7 +262,7 @@
     }catch(e){
       console.error('比赛载入失败',e);view?.dispose();view=null;assetsReady=null;lobby();
       showDialog('error','RACE LOADING','比赛载入失败','<p class="muted-text">请确认游戏文件夹完整，并使用支持 WebGL 2 的浏览器。开启浏览器图形加速后可以重试。</p>',[['重新载入',start,true]]);
-    }finally{$('lobby').inert=false;$('start').disabled=false;selectMode(mode);}
+    }finally{$('results').inert=false;$('lobby').inert=false;$('start').disabled=false;selectMode(mode);}
   }
   $('start').onclick=start;
   function say(text,seconds=1.15){notice=text;noticeTime=seconds;}
@@ -420,9 +420,11 @@
     syncMenuMusic();soundIcon();
   }
   function clearFinishCall(){
-    finishSheet='';
+    personalBest=false;
+    $('results').hidden=true;
+    $('results-content').replaceChildren();
     $('finish-call').hidden=true;$('finish-wait').hidden=true;
-    $('race-screen').classList.remove('running-out','has-finished');
+    $('race-screen').classList.remove('running-out');
   }
   function finish(){
     if(state!=='racing')return;
@@ -431,10 +433,9 @@
     const entry={mode,track:race.track.id,kart:selectedKart.id,driver:race.driver.id,time:race.elapsed,bestLap:Math.min(...race.laps),date:Date.now(),rank:race.rank};
     const sameEvent=r=>r.track===entry.track&&r.mode===mode;
     const results=records.filter(sameEvent);
-    const best=results.every(r=>r.time>entry.time);
+    personalBest=results.every(r=>r.time>entry.time);
     results.push(entry);results.sort((a,b)=>a.time-b.time);
     records=records.filter(r=>!sameEvent(r)).concat(results.slice(0,100));saveLocal('records',records);
-    finishSheet=window.KartFinishView.render({race,kart:race.kart,best,formatTime:fmt,modeName:modes[mode]});
     $('race-screen').classList.add('running-out');
     $('finish-call').hidden=false;
     beep(784,.26);beep(1175,.46,.045);
@@ -453,10 +454,7 @@
       $('show-result').hidden=!race.done || race.runoutTime<1;
     }
     if(!race.done){
-      if(race.remaining===0){
-        finishSheet=window.KartFinishView.render({race,kart:race.kart,best:false,formatTime:fmt,modeName:modes[mode]});
-        showResult();
-      }
+      if(race.remaining===0)showResult();
       return;
     }
     if(race.runoutTime>=1)$('finish-call').hidden=true;
@@ -465,13 +463,39 @@
     if(race.runoutTime>=2.8 && (race.remaining===0 || race.rivals.every(r=>r.finish)))showResult();
   }
   function showResult(){
-    if(!finishSheet || !onTrack())return;
-    state='finished';cancelAnimationFrame(raf);quiet();
-    $('finish-wait').hidden=true;$('race-screen').classList.add('has-finished');
+    if(!onTrack() || (!race.done && race.remaining>0))return;
+    state='finished';cancelAnimationFrame(raf);quiet();clearKeys();
+    $('race-screen').hidden=true;
     audio.music.selectSong(resultSong,script);syncMenuMusic();
-    showDialog('finish','','比赛结算',finishSheet,[['再跑一场',start,true],['返回大厅',lobby]]);
-    window.KartFinishView.replay($('popup'));
+    document.title=race.track.name+' · 比赛成绩';
+    const results=$('results');
+    $('results-content').innerHTML=window.KartFinishView.render({race,best:personalBest,formatTime:fmt,modeName:modes[mode]});
+    results.hidden=false;results.scrollTop=0;
+    $('rematch').focus({preventScroll:true});
+    window.KartFinishView.replay(results);
+
+    // Early viewing keeps the race clock running until the last finisher or timeout.
+    const pendingCount=()=>race.remaining>0 ? race.rivals.filter(r=>!r.finish).length : 0;
+    let pending=pendingCount();
+    let last=performance.now();
+    function tick(now){
+      if(state!=='finished')return;
+      let left=Math.min(race.remaining,(now-last)/1000);
+      last=now;
+      while(left>0 && race.remaining>0){
+        const step=Math.min(1/90,left);
+        race.coastAfterFinish(step);
+        left-=step;
+      }
+      const count=pendingCount();
+      if(count!==pending)window.KartFinishView.update(results,race,fmt);
+      pending=count;
+      if(pending)raf=requestAnimationFrame(tick);
+    }
+    if(pending)raf=requestAnimationFrame(tick);
   }
+  $('results-lobby').onclick=lobby;
+  $('rematch').onclick=start;
   $('show-result').onclick=showResult;
   $('pause').onclick=pause;
   function press(code){
@@ -482,6 +506,7 @@
     }
   }
   window.addEventListener('keydown',e=>{
+    if(state==='finished'&&e.code==='Escape'){if(!e.repeat)lobby();return;}
     if(state==='paused'&&(e.code==='Escape'||e.code==='KeyP')){e.preventDefault();if(!e.repeat)resume();return;}
     if(!onTrack()||!keysUsed.has(e.code))return;
     if(e.code==='Space' && e.target===$('show-result') && !e.repeat)return;

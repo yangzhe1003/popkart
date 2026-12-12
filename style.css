@@ -307,8 +307,7 @@ dialog{width:min(450px,calc(100vw - 32px));max-height:88svh;border:1px solid #47
   .driver-actions button{flex:none;padding:7px 12px}
 }
 
-#race-screen.running-out > :is(.touch-pad,.nitro-hud,.nitro-slots,#item-tray,#call),
-#race-screen.has-finished > :not(#world){visibility:hidden}
+#race-screen.running-out > :is(.touch-pad,.nitro-hud,.nitro-slots,#item-tray,#call){visibility:hidden}
 #finish-call,#finish-wait{position:absolute;z-index:5;top:21%;left:50%;transform:translateX(-50%);display:grid;justify-items:center}
 #finish-call{pointer-events:none;top:7%}
 #finish-wait{gap:5px}

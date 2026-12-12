@@ -20,9 +20,9 @@
   <script defer src="assets/audio/item-samples.js"></script>
   <script defer src="audio.js?v=11"></script>
   <script defer src="item-race.js?v=12"></script>
-  <link rel="stylesheet" href="finish-view.css?v=11">
-  <script defer src="finish-view.js?v=12"></script>
-  <script defer src="app.js?v=23"></script>
+  <link rel="stylesheet" href="finish-view.css?v=12">
+  <script defer src="finish-view.js?v=13"></script>
+  <script defer src="app.js?v=24"></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -110,6 +110,13 @@
       <small class="item-hint"><kbd>Ctrl</kbd> / <kbd>空格</kbd> 使用道具</small>
     </div>
     <div class="touch-pad"><div><button data-control="ArrowLeft" aria-label="向左转">◀</button><button data-control="ArrowRight" aria-label="向右转">▶</button></div><div><button data-control="ShiftLeft">漂移</button><button data-control="ControlLeft">氮气</button><button data-control="ArrowDown">刹车</button><button class="gas" data-control="ArrowUp">油门</button></div></div>
+  </section>
+  <section id="results" hidden aria-labelledby="results-title">
+    <div id="results-content"></div>
+    <div class="finish-actions">
+      <button class="action-secondary" id="results-lobby">返回大厅</button>
+      <button class="action-primary" id="rematch">再跑一场</button>
+    </div>
   </section>
   <dialog id="popup" aria-labelledby="dialog-title"><div class="dialog-head"><span class="slash-mark"></span><div><small id="dialog-kicker"></small><h2 id="dialog-title"></h2></div><button class="icon-btn" id="dialog-close" aria-label="关闭"><svg><use href="#i-close"/></svg></button></div><div id="dialog-body"></div></dialog>
   <dialog id="garage-dialog" aria-labelledby="garage-title">
