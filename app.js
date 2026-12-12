@@ -197,7 +197,7 @@
     catch(error){await Promise.allSettled(tasks);throw error;}
   }
   async function loadWorld(){
-    await Promise.all([window.Race3D||script('vendor/three.min.js'),window.KartModels||script('assets/models.js?v=8'),window.KartPhysics||script('driving.js?v=19')]);
+    await Promise.all([window.Race3D||script('vendor/three.min.js'),window.KartModels||script('assets/models.js?v=8'),window.KartPhysics||script('driving.js?v=20')]);
     await Promise.all([
       window.KartDriverGeometry||script('driver-geometry.js?v=1'),window.KartWheels||script('kart-wheels.js?v=8'),
       window.KartFinish||script('kart-finish.js?v=8'),window.KartExhaust||script('kart-exhaust.js?v=11')

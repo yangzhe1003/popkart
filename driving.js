@@ -7,6 +7,7 @@
   const blend = (current, desired, rate, dt) => current + (desired - current) * (1 - Math.exp(-rate * dt));
   const timeEpsilon=1e-7;
   const miniLead=.15, miniWindows={'起步喷':.4,'漂移喷':.55,'落地喷':.5};
+  const miniKick={duration:.15,acceleration:40};
   // Release the throttle first, then blend in the brake. Integrating only
   // until zero also handles a very slow or reversing kart crossing the line.
   function brakeAfterLine(car, dt, age) {
@@ -104,7 +105,7 @@
       const {length,segmentAt,pose}=this.course;
       this.mode=mode; this.elapsed=0; this.countdown=3; this.done=false; this.rank=1;
       this.runoutTime=0;
-      this.resetInput();this.miniReady='';this.miniFrom=0;this.miniUntil=0;
+      this.resetInput();this.miniReady='';this.miniFrom=0;this.miniUntil=0;this.miniKickUntil=0;
       this.airTime=0;this.verticalSpeed=0;
       this.finishDeadline=null;
       this.laps=[]; this.lapStart=0; this.lap=1; this.nextGate=length/4;
@@ -149,14 +150,15 @@
       this.miniReady=kind;
       this.miniFrom=at-miniLead;
       this.miniUntil=at+miniWindows[kind];
-      this.tryMini();
+      this.tryMini(at);
     }
-    tryMini() {
+    tryMini(at=this.elapsed) {
       if(!this.miniReady)return;
       // Judge the press itself, even if the physics step ends just past the deadline.
       const press=this.gasPressedAt;
       if(press!==null && press>=this.miniFrom-timeEpsilon && press<=this.miniUntil+timeEpsilon){
         this.miniBoost=this.miniReady==='起步喷' ? .8 : .48;
+        this.miniKickUntil=at+miniKick.duration;
         this.events.push('mini');
         this.cancelMini();
       }else if(this.elapsed>this.miniUntil+timeEpsilon)this.cancelMini();
@@ -193,11 +195,11 @@
           if(!handbrake && this.speed>=8 && this.driftTime+timeEpsilon>=.32 && canMini)this.readyMini('漂移喷',inputTime);
           this.drift=0;this.driftTime=0;
         }
-      }else this.tryMini();
+      }else this.tryMini(inputTime);
       this.driftTime+=this.drift?dt:0;
       this.steer=blend(this.steer,turn,turn?7:10,dt);
       const boosting=this.boost>0, mini=this.miniBoost>0;
-      const max=(boosting?80:mini?66:57)*this.tuning.topSpeed;
+      const max=(boosting?80:mini?69:57)*this.tuning.topSpeed;
       if(stunned)this.speed=blend(this.speed,0,this.gear.hitKind==='fly'?4.6:2.6,dt);
       else if(brake && this.speed>1)this.speed=Math.max(0,this.speed-35*this.tuning.grip*dt);
       else if(brake && !gas)this.speed=Math.max(-10,this.speed-12*dt);
@@ -205,7 +207,10 @@
         const driveForce=boosting?42*this.tuning.boost:mini?32*this.tuning.boost:24*this.tuning.acceleration;
         const acceleration=driveForce*(1-.65*clamp(this.speed/max,0,1));
         const driveAcceleration=this.drift && !boosting && !mini ? acceleration*.10 : acceleration;
-        this.speed=Math.min(Math.max(this.speed,max),this.speed+(driveAcceleration-this.grade*10)*dt);
+        // Add the initial push independently of speed falloff, including partial steps.
+        const kickTime=mini && !boosting ? clamp(this.miniKickUntil-inputTime,0,dt) : 0;
+        const kick=miniKick.acceleration*this.tuning.boost*kickTime;
+        this.speed=Math.min(Math.max(this.speed,max),this.speed+(driveAcceleration-this.grade*10)*dt+kick);
       }else this.speed=blend(this.speed,0,.22,dt);
       if(this.speed>max)this.speed=Math.max(max,this.speed-15*dt);
       const rate=(1.87-.66*Math.min(1,Math.abs(this.speed)/57))*(this.drift?1.32:1)*this.tuning.steering;

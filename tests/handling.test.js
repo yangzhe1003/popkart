@@ -102,6 +102,50 @@ function checkManualMini(race, kind) {
   assert.equal(race.events.filter(e=>e==='mini').length,1);
 }
 
+test('each mini pulls ahead of full throttle within 200 ms, even at cruising speed', () => {
+  for(const [kind,speed] of [['起步喷',0],['漂移喷',50],['落地喷',57]]){
+    const normal=flat(asphalt,cars[0]);
+    normal.speed=speed;
+    driveFor(normal,.2,gas);
+    const speeds=[1/90,1/120,1/144].map(step=>{
+      const race=flat(asphalt,cars[0]);
+      race.speed=speed;
+      race.readyMini(kind);
+      driveFor(race,.2,gas,step);
+      assert.ok(race.speed-normal.speed>=6,kind);
+      return race.speed;
+    });
+    assert.ok(Math.max(...speeds)-Math.min(...speeds)<.1,kind);
+  }
+});
+
+test('a high-speed mini stays below nitro speed and settles back to cruising speed', () => {
+  for(const car of cars){
+    const race=flat(asphalt,car);
+    const cruise=57*race.tuning.topSpeed;
+    race.speed=cruise;
+    race.readyMini('落地喷');
+    driveFor(race,.46,gas);
+    assert.ok(race.speed>=cruise+10 && race.speed<80*race.tuning.topSpeed,car.name);
+    driveFor(race,1,gas);
+    assert.equal(race.speed,cruise);
+  }
+});
+
+test('nitro takes over without stacking the initial mini push', () => {
+  const mini=flat(asphalt,cars[0]),normal=flat(asphalt,cars[0]);
+  mini.speed=40;
+  mini.readyMini('漂移喷');
+  driveFor(mini,.05,gas);
+  normal.speed=mini.speed;
+  for(const race of [mini,normal]){
+    race.bottles=1;
+    race.nitro();
+    driveFor(race,.1,gas);
+  }
+  assert.equal(mini.speed,normal.speed);
+});
+
 test('holding gas through the countdown still requires a fresh press', () => {
   const race = new Race('time',asphalt,cars[0]);
   while(race.countdown)race.update(dt,gas);
