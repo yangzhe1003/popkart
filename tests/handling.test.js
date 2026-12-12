@@ -85,6 +85,9 @@ test('glacier: two laps across five lines with each kart', () => {
 
 const gas = new Set(['ArrowUp']);
 const released = new Set();
+function driveFor(race, seconds, keys, step=dt) {
+  for(let left=seconds;left>1e-7;left-=step)race.update(Math.min(left,step),keys);
+}
 function checkManualMini(race, kind) {
   assert.equal(race.miniReady,kind);
   assert.equal(race.miniBoost,0);
@@ -99,7 +102,7 @@ function checkManualMini(race, kind) {
   assert.equal(race.events.filter(e=>e==='mini').length,1);
 }
 
-test('start requires a fresh press after GO', () => {
+test('holding gas through the countdown still requires a fresh press', () => {
   const race = new Race('time',asphalt,cars[0]);
   while(race.countdown)race.update(dt,gas);
   checkManualMini(race,'起步喷');
@@ -107,6 +110,41 @@ test('start requires a fresh press after GO', () => {
   while(late.elapsed<.41)late.update(dt,released);
   late.update(dt,gas);
   assert.equal(late.miniBoost,0);
+});
+
+test('a fresh press up to 150 ms early fires exactly at GO, including the crossing step', () => {
+  for(const lead of [.151,.15,.05,dt]){
+    const race=new Race('time',asphalt,cars[0]);
+    race.countdown=lead;
+    driveFor(race,lead-dt,gas);
+    assert.equal(race.miniBoost,0);
+    assert.equal(race.speed,0);
+    race.update(dt,gas);
+    assert.deepEqual(race.events,lead<=.15?['go','mini']:['go']);
+    assert.equal(race.countdown,0);
+    driveFor(race,.1,gas);
+    assert.equal(race.events.filter(e=>e==='mini').length,lead<=.15?1:0);
+  }
+});
+
+test('GO preserves the rest of the step and judges taps by press time at the closing edge', () => {
+  for(const step of [1/90,1/120,1/144]){
+    const race=new Race('time',asphalt,cars[0]);
+    driveFor(race,3,released,step);
+    assert.deepEqual(race.events,['tick','tick','go']);
+    driveFor(race,.4,released,step);
+    race.readThrottle(gas);
+    race.readThrottle(released);
+    race.update(step,released);
+    assert.ok(race.miniBoost>0);
+  }
+  const race=new Race('time',asphalt,cars[0]);
+  race.countdown=.003;
+  race.update(.01,released);
+  assert.ok(Math.abs(race.elapsed-.007)<1e-9);
+  driveFor(race,.394,released);
+  race.update(dt,gas);
+  assert.equal(race.miniBoost,0);
 });
 
 function finishDrift(steps) {
@@ -129,12 +167,30 @@ test('drift release only arms a single manual boost', () => {
   assert.equal(reset.miniReady,'');
 });
 
-test('a village crest lifts the kart and only arms a boost on touchdown', () => {
+test('drift boost accepts either order of throttle and Shift release, only after a full drift', () => {
+  const drifting=new Set(['ShiftLeft','KeyA']);
+  const accelerating=new Set([...drifting,'KeyW']);
+  for(const [duration,lead,valid] of [[.32,.15,true],[.32,0,true],[.32,.151,false],[.319,.1,false]]){
+    const race=flat(asphalt,cars[0]);
+    race.speed=40;
+    driveFor(race,duration-lead,drifting);
+    driveFor(race,lead,accelerating);
+    assert.equal(race.miniBoost,0);
+    race.update(dt,gas);
+    assert.equal(race.miniBoost>0,valid);
+  }
+});
+
+function villageCrest() {
   const race = new Race('time',asphalt,cars[0]);
   race.countdown=0;
   const s=race.course.road[332].s-5;
   Object.assign(race,race.course.pose(s),{s,index:331,speed:55});
   race.travel=race.heading;
+  return race;
+}
+test('a village crest lifts the kart and only arms a boost on touchdown', () => {
+  const race=villageCrest();
   let airborne=false;
   for(let i=0;i<180;i++){
     race.update(dt,gas);
@@ -146,4 +202,40 @@ test('a village crest lifts the kart and only arms a boost on touchdown', () => 
   }
   assert.ok(airborne);
   checkManualMini(race,'落地喷');
+});
+
+test('a tap just before or on the landing step fires once on contact, never in midair', () => {
+  // Replay the same jump with a tap between steps so the approach speed stays identical.
+  const reference=villageCrest();
+  for(let i=0;i<180 && !reference.miniReady;i++)reference.update(dt,released);
+  assert.equal(reference.miniReady,'落地喷');
+  for(const steps of [1,10,14]){
+    const race=villageCrest();
+    driveFor(race,reference.elapsed-steps*dt,released);
+    assert.ok(race.airTime>0);
+    race.readThrottle(gas);
+    race.readThrottle(released);
+    driveFor(race,(steps-1)*dt,released);
+    assert.ok(race.airTime>0);
+    assert.equal(race.miniBoost,0);
+    race.update(dt,released);
+    assert.equal(race.airTime,0);
+    assert.equal(race.miniBoost>0,steps*dt<=.15);
+    race.update(dt,gas);
+    assert.deepEqual(race.events,['mini']);
+  }
+});
+
+test('braking and pausing discard an early press', () => {
+  for(const brake of [true,false]){
+    const race=new Race('time',asphalt,cars[0]);
+    race.countdown=.1;
+    race.update(dt,gas);
+    if(brake)race.update(dt,new Set(['KeyS']));
+    else race.resetInput();
+    driveFor(race,.1,released);
+    assert.deepEqual(race.events,['go']);
+    race.update(dt,gas);
+    assert.deepEqual(race.events,['go','mini']);
+  }
 });

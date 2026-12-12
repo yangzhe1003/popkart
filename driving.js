@@ -5,6 +5,8 @@
   const loop = (x, n) => (x % n + n) % n;
   const angle = x => Math.atan2(Math.sin(x), Math.cos(x));
   const blend = (current, desired, rate, dt) => current + (desired - current) * (1 - Math.exp(-rate * dt));
+  const timeEpsilon=1e-7;
+  const miniLead=.15, miniWindows={'起步喷':.4,'漂移喷':.55,'落地喷':.5};
   // Release the throttle first, then blend in the brake. Integrating only
   // until zero also handles a very slow or reversing kart crossing the line.
   function brakeAfterLine(car, dt, age) {
@@ -102,7 +104,7 @@
       const {length,segmentAt,pose}=this.course;
       this.mode=mode; this.elapsed=0; this.countdown=3; this.done=false; this.rank=1;
       this.runoutTime=0;
-      this.gasHeld=false;this.miniReady='';this.miniUntil=0;
+      this.resetInput();this.miniReady='';this.miniFrom=0;this.miniUntil=0;
       this.airTime=0;this.verticalSpeed=0;
       this.finishDeadline=null;
       this.laps=[]; this.lapStart=0; this.lap=1; this.nextGate=length/4;
@@ -121,7 +123,7 @@
     recover() {
       const point=this.course.pose(this.s); Object.assign(this,point);
       this.speed=0;this.travel=this.heading;this.lane=0;this.steer=0;this.slide=0;this.drift=0;this.driftTime=0;this.boost=0;this.miniBoost=0;this.turnBack=0;
-      this.miniReady='';this.airTime=0;this.verticalSpeed=0;
+      this.cancelMini();this.airTime=0;this.verticalSpeed=0;
       if(this.gear)this.gear.lastLane=0;
       this.events.push('recovered');
     }
@@ -130,24 +132,52 @@
         this.bottles--;this.boost=2.8;this.events.push('boost');
       }
     }
-    readyMini(kind, seconds) {
+    resetInput() {
+      this.gasHeld=false;this.gasPressedAt=null;
+    }
+    readThrottle(keys) {
+      const gas=keys.has('ArrowUp')||keys.has('KeyW');
+      // Both sides of GO share one clock. Keep a tap even if it ends before the next step.
+      if(gas && !this.gasHeld)this.gasPressedAt=this.elapsed-this.countdown;
+      this.gasHeld=gas;
+      return gas;
+    }
+    cancelMini() {
+      this.miniReady='';this.gasPressedAt=null;
+    }
+    readyMini(kind, at=this.elapsed) {
       this.miniReady=kind;
-      this.miniUntil=this.elapsed+seconds;
+      this.miniFrom=at-miniLead;
+      this.miniUntil=at+miniWindows[kind];
+      this.tryMini();
+    }
+    tryMini() {
+      if(!this.miniReady)return;
+      // Judge the press itself, even if the physics step ends just past the deadline.
+      const press=this.gasPressedAt;
+      if(press!==null && press>=this.miniFrom-timeEpsilon && press<=this.miniUntil+timeEpsilon){
+        this.miniBoost=this.miniReady==='起步喷' ? .8 : .48;
+        this.events.push('mini');
+        this.cancelMini();
+      }else if(this.elapsed>this.miniUntil+timeEpsilon)this.cancelMini();
     }
     update(dt, keys) {
       if(this.done)return;
-      const gas=keys.has('ArrowUp')||keys.has('KeyW'), brake=keys.has('ArrowDown')||keys.has('KeyS');
-      const pressed=gas && !this.gasHeld;
-      this.gasHeld=gas;
+      const gas=this.readThrottle(keys), brake=keys.has('ArrowDown')||keys.has('KeyS');
       if(this.countdown>0) {
-        const before=Math.ceil(this.countdown);this.countdown=Math.max(0,this.countdown-dt);
-        if(Math.ceil(this.countdown)!==before)this.events.push(this.countdown?'tick':'go');
-        if(!this.countdown)this.readyMini('起步喷',.4);
-        return;
+        const before=this.countdown;
+        this.countdown=before-dt>timeEpsilon ? before-dt : 0;
+        if(Math.ceil(this.countdown)!==Math.ceil(before))this.events.push(this.countdown?'tick':'go');
+        if(brake)this.cancelMini();
+        if(this.countdown)return;
+        if(!brake)this.readyMini('起步喷');
+        dt-=before;
+        if(dt<=timeEpsilon)return;
       }
       const {length}=this.course;
       // Include a crossing exactly at the deadline, never a later physics step.
       if(this.finishDeadline!==null)dt=Math.min(dt,this.remaining);
+      const inputTime=this.elapsed;
       this.elapsed+=dt;
       const turn=Number(keys.has('ArrowLeft')||keys.has('KeyA'))-Number(keys.has('ArrowRight')||keys.has('KeyD'));
       const handbrake=keys.has('ShiftLeft')||keys.has('ShiftRight');
@@ -155,18 +185,15 @@
       this.crashDelay=Math.max(0,this.crashDelay-dt);
       this.boost=Math.max(0,this.boost-dt);this.miniBoost=Math.max(0,this.miniBoost-dt);
       const canMini=!stunned && !brake && !this.boost;
-      if(this.elapsed>this.miniUntil || !canMini)this.miniReady='';
+      if(!canMini)this.cancelMini();
       if(!this.airTime && !stunned && handbrake && turn && this.speed>13 && !this.drift){this.drift=turn;this.driftTime=0;}
-      if(this.drift && (!handbrake || this.speed<8)){
-        if(!handbrake && this.speed>=8 && this.driftTime>=.32 && canMini)this.readyMini('漂移喷',.55);
-        this.drift=0;this.driftTime=0;
-      }
-      if(this.drift)this.miniReady='';
-      if(pressed && this.miniReady){
-        this.miniBoost=this.miniReady==='起步喷' ? .8 : .48;
-        this.events.push('mini');
+      if(this.drift){
         this.miniReady='';
-      }
+        if(!handbrake || this.speed<8){
+          if(!handbrake && this.speed>=8 && this.driftTime+timeEpsilon>=.32 && canMini)this.readyMini('漂移喷',inputTime);
+          this.drift=0;this.driftTime=0;
+        }
+      }else this.tryMini();
       this.driftTime+=this.drift?dt:0;
       this.steer=blend(this.steer,turn,turn?7:10,dt);
       const boosting=this.boost>0, mini=this.miniBoost>0;
@@ -216,7 +243,7 @@
         if(gates%4===0){
           this.laps.push(this.elapsed-this.lapStart);this.lapStart=this.elapsed;
           if(this.mode!=='practice' && this.lap>=2){
-            this.done=true;this.miniReady='';this.boost=0;this.miniBoost=0;this.drift=0;
+            this.done=true;this.cancelMini();this.boost=0;this.miniBoost=0;this.drift=0;
             this.startFinishClock();break;
           }
           this.lap++;this.events.push('lap');
@@ -239,7 +266,7 @@
         this.grade=this.verticalSpeed/Math.max(22,this.speed);
         this.drift=0;this.driftTime=0;this.miniReady='';
       }else{
-        if(this.airTime>=.16 && canMini && !this.crashDelay && this.speed>8)this.readyMini('落地喷',.5);
+        if(this.airTime+timeEpsilon>=.16 && canMini && !this.crashDelay && this.speed>8)this.readyMini('落地喷');
         this.airTime=0;
       }
     }
@@ -299,7 +326,7 @@
         if(!graze && !this.done && this.crashDelay<=0 && impact>3){
           this.speed*=soft ? Math.max(.72,1-impact*.008) : Math.max(.48,1-impact*.018);
           this.crashDelay=soft ? .8 : .45;
-          this.miniReady='';this.events.push('crash');this.drift=0;
+          this.cancelMini();this.events.push('crash');this.drift=0;
         }
         this.travel+=angle(tangent-this.travel)*(1-Math.exp(-(graze?18:12)*dt));
         if(!graze)this.heading+=angle(tangent-this.heading)*(1-Math.exp(-4*dt));
@@ -359,7 +386,7 @@
         if(this.done)continue;
         const gap=loop(r.distance-this.s+length/2,length)-length/2;
         if(Math.abs(gap)<3.5 && Math.abs(this.lane-r.lane)<2.6 && this.crashDelay<=0){
-          this.speed*=.86;this.crashDelay=.65;this.miniReady='';this.events.push('crash');
+          this.speed*=.86;this.crashDelay=.65;this.cancelMini();this.events.push('crash');
           const nudge=this.lane>=r.lane?.8:-.8;
           this.x-=Math.cos(p.heading)*nudge;this.z+=Math.sin(p.heading)*nudge;
         }
@@ -367,5 +394,5 @@
       if(!this.done)this.rank=1+this.rivals.filter(r=>r.finish||r.distance>this.distance).length;
     }
   }
-  window.KartPhysics={Race,angle,clamp,pose:village.pose,road:village.road,length:village.length};
+  window.KartPhysics={Race,angle,clamp,miniWindows,pose:village.pose,road:village.road,length:village.length};
 })();

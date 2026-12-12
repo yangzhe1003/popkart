@@ -28,7 +28,8 @@
   let mode=Object.hasOwn(modes,linkedMode)?linkedMode:loadLocal('mode','race');if(!Object.hasOwn(modes,mode))mode='race';
   let muted=loadLocal('muted',false),state='lobby',race=null,view=null,assetsReady=null;
   let lastFrame=0,raf=0,lastHud=0,notice='',noticeTime=0,modal='',previousFocus=null;
-  const keyboard=new Set(),touch=new Map(),keys=new Set();
+  const keyboard=new Set(),touch=new Map(),inputs=[];
+  let keys=new Set();
   let itemMessage='',itemMessageIcon='',itemMessageUntil=0;
   const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
   const keysUsed=new Set(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyW','KeyA','KeyS','KeyD','ShiftLeft','ShiftRight','ControlLeft','ControlRight','Space','KeyR','Escape','KeyP']);
@@ -40,11 +41,13 @@
   const resultSong={id:'game_result',title:'比赛结果',trim:.589,loop:false};
   let personalBest=false;
   let observedContext=null;
-  function refreshKeys(){keys.clear();for(const k of keyboard)keys.add(k);for(const k of touch.values())keys.add(k);
-    // A quick lift and re-press can both happen between physics frames.
-    if(race && !keys.has('ArrowUp') && !keys.has('KeyW'))race.gasHeld=false;
+  function queueInput(event,code){
+    if(state==='racing')inputs.push({at:event.timeStamp,keys:new Set([...keyboard,...touch.values()]),code});
   }
-  function clearKeys(){keyboard.clear();touch.clear();refreshKeys();document.querySelectorAll('.pushed').forEach(b=>b.classList.remove('pushed'));}
+  function clearKeys(){
+    keyboard.clear();touch.clear();keys.clear();inputs.length=0;race?.resetInput();
+    document.querySelectorAll('.pushed').forEach(b=>b.classList.remove('pushed'));
+  }
   function armSound(){if(!muted)audio.unlock();}
   function beep(frequency,duration,volume=.07){if(!muted)audio.beep(frequency,duration,volume);}
   function play(name,volume){if(!muted)audio.sample(name,volume);}
@@ -174,8 +177,8 @@
   $('guide').onclick=()=>showDialog('guide','DRIVING CONTROLS','操作指南',[
     ['加速','↑ / W'],['刹车 · 停车后倒车','↓ / S'],['向左 / 向右转向','← → / A D'],['按住转向并漂移','Shift'],[mode==='item'?'使用当前道具':'使用氮气','Ctrl / 空格'],['赛道复位','R'],['暂停 / 继续','Esc / P']
   ].map(([a,b])=>'<div class="control-row"><span>'+a+'</span><kbd>'+b+'</kbd></div>').join('')+
-    '<p class="muted-text guide-note">手动小喷用 ↑、W 或触屏油门。已踩住时，先松开再按。长按不会自动喷。</p>'+
-    '<p class="muted-text guide-note">起步喷　GO 后 0.4 秒内踩油门。<br>漂移喷　漂移至少 0.32 秒，松开漂移键后 0.55 秒内踩油门。<br>落地喷　飞跃坡顶，着地后 0.5 秒内踩油门。</p>'+(mode==='item'?
+    '<p class="muted-text guide-note">用 ↑、W 或触屏油门手动小喷。三种小喷都可提前 0.15 秒踩油门。长按不会自动喷，已踩住时先松开再按。</p>'+
+    '<p class="muted-text guide-note">起步喷　GO 亮起后 0.4 秒内踩油门。<br>漂移喷　漂移至少 0.32 秒，松开漂移键后 0.55 秒内踩油门。<br>落地喷　飞跃坡顶，着地后 0.5 秒内踩油门。</p>'+(mode==='item'?
     '<p class="muted-text guide-note">开车碰问号箱即可拾取道具，最多存两个，先捡先用。手机点「道具」使用。</p>'+
     [['banana','留在车后，让踩中的车打滑。'],['fly','锁定前一名车手，用水泡将其困住。'],['shield','短时间内抵挡一次攻击。'],['boost',selectedKart.itemBoost?'拾取后自动强化，喷射持续约四秒。':'立即加速，持续约三秒。']].map(([id,tip])=>'<div class="guide-item"><i class="gear-icon" data-item="'+id+'"></i><b>'+window.KartItems.itemName(id,selectedKart)+'</b><span>'+tip+'</span></div>').join(''):
     '<p class="muted-text guide-note">持续漂移可积攒氮气。集满一管获得一瓶，最多储存两瓶。</p>'));
@@ -194,7 +197,7 @@
     catch(error){await Promise.allSettled(tasks);throw error;}
   }
   async function loadWorld(){
-    await Promise.all([window.Race3D||script('vendor/three.min.js'),window.KartModels||script('assets/models.js?v=8'),window.KartPhysics||script('driving.js?v=18')]);
+    await Promise.all([window.Race3D||script('vendor/three.min.js'),window.KartModels||script('assets/models.js?v=8'),window.KartPhysics||script('driving.js?v=19')]);
     await Promise.all([
       window.KartDriverGeometry||script('driver-geometry.js?v=1'),window.KartWheels||script('kart-wheels.js?v=8'),
       window.KartFinish||script('kart-finish.js?v=8'),window.KartExhaust||script('kart-exhaust.js?v=11')
@@ -260,7 +263,7 @@
       $('item-tray').hidden=!race.items;
       document.querySelector('.nitro-hud').hidden=Boolean(race.items);
       document.querySelector('.nitro-slots').hidden=Boolean(race.items);
-      view.size();view.setView(cameraMode);view.reset(race);prepareMap();updateHUD();lastHud=0;beep(480,.15);
+      view.size();view.setView(cameraMode);view.reset(race);prepareMap();updateHUD();updateCall();lastHud=0;beep(480,.15);
       lastFrame=performance.now();cancelAnimationFrame(raf);raf=requestAnimationFrame(frame);
     }catch(e){
       console.error('比赛载入失败',e);view?.dispose();view=null;assetsReady=null;lobby();
@@ -299,7 +302,7 @@
         }
         continue;
       }
-      if(name==='go'){beep(960,.33);say('GO!',.8);if(!muted)audio.music.play();}
+      if(name==='go'){beep(960,.33);if(!muted)audio.music.play();}
       if(name==='tick')beep(480,.14);
       if(name==='crash')play('crash',.36);
       if(name==='mini')play('mini',.22);
@@ -376,8 +379,17 @@
     $('drift-label').textContent=race.boost>0?'氮气加速':race.drift?'正在集气':race.bottles?'Ctrl 释放':'漂移集气';
     if(race.items && !race.done)updateItems();
     race.rivals.forEach((r,i)=>{const p=race.course.pose(r.distance,r.lane);shiftDot(dots[i],p.x,p.z);});shiftDot(dots[dots.length-1],race.x,race.z);
-    const count=Math.ceil(race.countdown),word=count?String(count):noticeTime>0?notice:race.turnBack>1?'逆向行驶':'';
-    $('call').textContent=word;$('call').classList.toggle('notice',word.length>3);
+  }
+  function updateCall(){
+    const count=Math.ceil(race.countdown);
+    let word='';
+    if(count)word=String(count);
+    else if(race.elapsed<=window.KartPhysics.miniWindows['起步喷'])word='GO!';
+    else if(noticeTime>0)word=notice;
+    else if(race.turnBack>1)word='逆向行驶';
+    if($('call').textContent!==word){
+      $('call').textContent=word;$('call').classList.toggle('notice',word.length>3);
+    }
   }
   function onTrack(){return state==='racing'||state==='runout';}
   function frame(now){
@@ -387,14 +399,25 @@
     let left=Math.min(.12,frameTime);
     const dt=left;noticeTime=Math.max(0,noticeTime-dt);
     while(left>1e-7){
-      const step=Math.min(1/90,left);
+      // Split at input timestamps so a tap or Shift release isn't backdated to the start of a slow frame.
+      const input=inputs[0];
+      const untilInput=input ? left-(now-input.at)/1000 : Infinity;
+      if(untilInput<=1e-7){
+        inputs.shift();keys=input.keys;
+        if(!race.done){
+          race.readThrottle(keys);
+          if(input.code)press(input.code);
+        }
+        continue;
+      }
+      const step=Math.min(1/90,left,untilInput);
       if(race.done)race.coastAfterFinish(step);
       else race.update(step,keys);
       view.updateCamera(race,step,false);
       if(!race.done && race.remaining===0)break;
       left-=step;
     }
-    events();view.draw(race,dt);lastHud+=dt;
+    events();updateCall();view.draw(race,dt);lastHud+=dt;
     if(race.done && state==='racing')finish();
     if(lastHud>.032){
       updateHUD();if(!muted)audio.raceSound(race);lastHud=0;
@@ -515,9 +538,10 @@
     if(e.code==='Space' && e.target===$('show-result') && !e.repeat)return;
     e.preventDefault();if(['Escape','KeyP'].includes(e.code)){if(!e.repeat)pause();return;}
     if(state==='runout')return;
-    if(!keyboard.has(e.code)&&!e.repeat)press(e.code);keyboard.add(e.code);refreshKeys();
+    if(e.repeat || keyboard.has(e.code))return;
+    keyboard.add(e.code);queueInput(e,e.code);
   });
-  window.addEventListener('keyup',e=>{keyboard.delete(e.code);refreshKeys();if(onTrack()&&keysUsed.has(e.code))e.preventDefault();});
+  window.addEventListener('keyup',e=>{if(keyboard.delete(e.code))queueInput(e);if(onTrack()&&keysUsed.has(e.code))e.preventDefault();});
   window.addEventListener('blur',()=>{clearKeys();if(onTrack())pause();});
   document.addEventListener('visibilitychange',()=>{
     if(document.hidden){if(onTrack())pause();else audio.music.pause();}
@@ -526,8 +550,16 @@
   window.addEventListener('pagehide',()=>audio.music.pause());
   window.addEventListener('pageshow',()=>syncMenuMusic());
   document.querySelectorAll('[data-control]').forEach(b=>{
-    b.onpointerdown=e=>{if(state!=='racing')return;e.preventDefault();b.setPointerCapture(e.pointerId);touch.set(e.pointerId,b.dataset.control);refreshKeys();press(b.dataset.control);b.classList.add('pushed');};
-    const up=e=>{touch.delete(e.pointerId);refreshKeys();if(!keys.has(b.dataset.control))b.classList.remove('pushed');};
+    b.onpointerdown=e=>{
+      if(state!=='racing')return;
+      e.preventDefault();b.setPointerCapture(e.pointerId);
+      touch.set(e.pointerId,b.dataset.control);queueInput(e,b.dataset.control);b.classList.add('pushed');
+    };
+    const up=e=>{
+      if(!touch.delete(e.pointerId))return;
+      queueInput(e);
+      if(![...touch.values()].includes(b.dataset.control))b.classList.remove('pushed');
+    };
     b.onpointerup=up;b.onpointercancel=up;b.onlostpointercapture=up;
   });
   window.KartTrackPicker.init(tracks,selectedTrack.id,selectTrack);
