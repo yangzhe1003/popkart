@@ -196,7 +196,7 @@
   async function loadWorld(){
     await Promise.all([window.Race3D||script('vendor/three.min.js'),window.KartModels||script('assets/models.js?v=8'),window.KartPhysics||script('driving.js?v=18')]);
     await Promise.all([window.KartWheels||script('kart-wheels.js?v=8'),window.KartFinish||script('kart-finish.js?v=8'),window.KartExhaust||script('kart-exhaust.js?v=11')]);
-    if(!window.KartView)await script('renderer.js?v=16');
+    if(!window.KartView)await script('renderer.js?v=17');
     view=new window.KartView($('world'));await view.init();
   }
   async function loadTrack(track){

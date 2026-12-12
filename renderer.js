@@ -38,7 +38,11 @@
   }
   class RaceView {
     constructor(container) {
-      this.renderer=new T.WebGLRenderer({antialias:false,powerPreference:'high-performance'});
+      // Keep alpha-to-coverage from letting the page bleed through cutout edges.
+      const canvas=document.createElement('canvas');
+      const context=canvas.getContext('webgl2',{alpha:false,antialias:true,powerPreference:'high-performance'});
+      this.renderer=new T.WebGLRenderer({canvas,context});
+      this.multisampled=context?.getParameter(context.SAMPLES)>1;
       this.frameSeconds=0;this.frameCount=0;this.fastSeconds=0;
       container.replaceChildren(this.renderer.domElement);
       this.scene=new T.Scene();this.skyColor=new T.Color(0x8bd1ff);this.scene.background=this.skyColor;
@@ -57,10 +61,11 @@
       this.previousMarks=null;this.markIndex=0;this.markCount=0;
       this.size=()=>{
         const width=innerWidth,height=innerHeight,aspect=width/height;
-        this.maxResolution=Math.min(devicePixelRatio,1.4,Math.sqrt(1350000/(width*height)));
+        // Start at full quality and preserve any performance reduction across resizes.
+        const scale=this.maxResolution ? this.renderer.getPixelRatio()/this.maxResolution : 1;
+        this.maxResolution=Math.min(devicePixelRatio,1.5,Math.sqrt(1920*1080/(width*height)));
         this.minResolution=Math.min(this.maxResolution,Math.max(.4,Math.min(.8,720/width)));
-        this.renderer.setPixelRatio(clamp(this.renderer.getPixelRatio(),this.minResolution,this.maxResolution));
-        this.renderer.setSize(width,height,false);
+        this.renderer.setDrawingBufferSize(width,height,clamp(scale*this.maxResolution,this.minResolution,this.maxResolution));
         this.chase.aspect=aspect;this.chase.updateProjectionMatrix();
         const halfHeight=Math.max(28,25/aspect);
         Object.assign(this.overhead,{left:-halfHeight*aspect,right:halfHeight*aspect,top:halfHeight,bottom:-halfHeight});
@@ -96,7 +101,7 @@
     async setTrack(track,encoded){
       if(this.trackId===track.id)return;
       const model=await loadModel(encoded);
-      const anisotropy=Math.min(2,this.renderer.capabilities.getMaxAnisotropy());
+      const anisotropy=Math.min(4,this.renderer.capabilities.getMaxAnisotropy());
       model.scene.traverse(node=>{
         if(!node.material)return;
         for(const material of [].concat(node.material)){
@@ -104,6 +109,8 @@
           if(material.userData.kartAdditive){
             material.blending=T.AdditiveBlending;material.transparent=true;material.depthWrite=false;
           }
+          // Smooth cutout edges (foliage, fences) only when the default buffer has MSAA.
+          if(this.multisampled && material.alphaTest>0 && !material.transparent)material.alphaToCoverage=true;
         }
       });
       disposeTrack(this.trackScene);
@@ -248,7 +255,7 @@
       if(average>.034)next=ratio*Math.max(.65,Math.sqrt(.028/average));
       else if(this.fastSeconds>9){next=ratio*1.1;this.fastSeconds=0;}
       next=clamp(next,this.minResolution,this.maxResolution);
-      if(Math.abs(next-ratio)>.025)this.renderer.setPixelRatio(next);
+      if(next!==ratio)this.renderer.setPixelRatio(next);
       this.frameCount=0;this.frameSeconds=0;
     }
     updateCamera(r,dt,snap){
