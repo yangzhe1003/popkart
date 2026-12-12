@@ -75,7 +75,9 @@
       if (!closest) return;
       closest.readyAt = now + 1.65;
       const ahead = this.cars.filter(c => c !== car && (c.finish || c.distance > car.distance)).length;
-      const pool = draws[ahead], item = pool[Math.floor(Math.random() * pool.length)];
+      // Keep the defensive pool for the leader and scale the catch-up odds by field size.
+      const pool = draws[Math.ceil(ahead * (draws.length-1) / (this.cars.length-1))];
+      const item = pool[Math.floor(Math.random() * pool.length)];
       if (!gear.slots.length) gear.nextUse = now + .9 + Math.random() * .9;
       gear.slots.push(item);
       const player = car === this.race;

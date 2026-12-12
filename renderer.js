@@ -81,11 +81,11 @@
     async init(){
       const models=window.KartModels;
       const [car,driver]=await Promise.all([loadModel(models.car),loadDriver(models.driver)]);
-      this.defaultKartId=window.KartGarage.cars[0].id;
+      const defaultKart=window.KartGarage.cars[0],defaultDriver=window.KartDriverRoster[0];
+      this.defaultKartId=defaultKart.id;
       window.KartFinish.prepare(car.scene,this.defaultKartId);
       this.kartModels=new Map([[this.defaultKartId,car]]);
-      this.defaultDriverId=window.KartDriverRoster[0].id;
-      this.driverModels=new Map([[this.defaultDriverId,driver]]);
+      this.driverModels=new Map([[defaultDriver.id,driver]]);
       const cloud=softTexture(), cloudMat=new T.SpriteMaterial({map:cloud,transparent:true,opacity:.94,depthWrite:false,fog:false});
       const clouds=new T.Group();
       for(let i=0;i<43;i++){
@@ -95,7 +95,7 @@
         s.scale.set(230+(i%5)*92,104+(i%4)*32,1);clouds.add(s);
       }
       this.clouds=clouds;this.scene.add(clouds);
-      for(let i=0;i<4;i++)this.actors.push(this.makeActor(car,i));
+      this.setLineup([{kart:defaultKart,driver:defaultDriver}]);
       const arrow=new T.Shape();
       arrow.moveTo(0,2);arrow.lineTo(-1.05,-.7);arrow.lineTo(0,-.2);arrow.lineTo(1.05,-.7);arrow.closePath();
       this.overheadMarker=new T.Mesh(new T.ShapeGeometry(arrow),new T.MeshBasicMaterial({color:0xffe63e,side:T.DoubleSide,depthTest:false,depthWrite:false}));
@@ -136,20 +136,15 @@
       this.clouds.visible=(track.baseId||track.id)==='village';
       await this.renderer.compileAsync(this.scene,this.camera);
     }
-    makeActor(car,i) {
-      const body=clone(car.scene);
+    makeActor(i) {
       const root=new T.Group(),model=new T.Group();
-      const shade=[[26,113,222],[240,75,60],[235,168,19],[136,74,228]][i];
-      window.KartFinish.paintCotton(body,shade);
+      const shades=[[26,113,222],[240,75,60],[235,168,19],[136,74,228]];
       model.scale.setScalar(2.15);root.add(model);
       const shadeMesh=new T.Mesh(new T.PlaneGeometry(4.5,5.1),new T.MeshBasicMaterial({map:this.shadowMap,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}));
       shadeMesh.rotation.x=-Math.PI/2;shadeMesh.position.y=.07;root.add(shadeMesh);
       const exhaust=new window.KartExhaust(i);
       model.add(exhaust);root.add(exhaust.spill);this.scene.add(root);
-      const actor={root,model,exhaust,defaultBody:body};
-      this.equip(actor,this.defaultKartId);
-      this.seatDriver(actor,this.defaultDriverId);
-      return actor;
+      return {root,model,exhaust,shade:shades[i%shades.length]};
     }
     async registerKart(id,encoded){
       if(this.kartModels.has(id))return;
@@ -184,6 +179,10 @@
     equip(actor,id){
       if(actor.kartId===id)return;
       const asset=this.kartModels.get(id);
+      if(id===this.defaultKartId && !actor.defaultBody){
+        actor.defaultBody=clone(asset.scene);
+        window.KartFinish.paintCotton(actor.defaultBody,actor.shade);
+      }
       const body=id===this.defaultKartId?actor.defaultBody:clone(asset.scene);
       const mount=body.getObjectByName('driver_mount')||body.getObjectByName('Relement');
       const wheels=Array.from({length:4},(_,i)=>body.getObjectByName('wheel'+i));
@@ -229,8 +228,9 @@
     }
     setLineup(lineup){
       lineup.forEach(({kart,driver},i)=>{
-        this.equip(this.actors[i],kart.id);
-        this.seatDriver(this.actors[i],driver.id);
+        const actor=this.actors[i]??=this.makeActor(i);
+        this.equip(actor,kart.id);
+        this.seatDriver(actor,driver.id);
       });
     }
     setView(mode){
@@ -238,9 +238,9 @@
       this.overheadMarker.visible=this.camera===this.overhead;
       this.snapCamera=true;
     }
-    async prepareItems(){
-      if(this.itemView)return;
-      this.itemView=new window.KartItemView(this.scene);
+    async prepareItems(count){
+      if(this.itemView){this.itemView.setCarCount(count);return;}
+      this.itemView=new window.KartItemView(this.scene,count);
       this.itemView.root.visible=false;
       for(const texture of await this.itemView.ready)this.renderer.initTexture(texture);
       // Warm the transient materials during loading, before the first pickup.
@@ -306,7 +306,7 @@
       this.reduceMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
       this.frameCount=0;this.frameSeconds=0;this.fastSeconds=0;this.markIndex=0;this.markCount=0;this.previousMarks=null;
       this.skidGeo.setDrawRange(0,0);
-      if(race.items && !this.itemView)this.itemView=new window.KartItemView(this.scene);
+      if(race.items && !this.itemView)this.itemView=new window.KartItemView(this.scene,race.items.cars.length);
       if(this.itemView)this.itemView.root.visible=Boolean(race.items);
       this.actors.forEach((a,i)=>{
         a.root.visible=i===0||i<=race.rivals.length;

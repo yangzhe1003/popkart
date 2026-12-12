@@ -92,8 +92,11 @@
   document.addEventListener('keydown',e=>{if(!e.repeat)syncMenuMusic(true);});
   $('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch{showDialog('full','DISPLAY','全屏显示','<p class="muted-text">当前窗口未开放全屏。可使用浏览器的全屏功能继续游戏。</p>');}};
   document.addEventListener('fullscreenchange',()=>{const s=document.fullscreenElement?'退出全屏':'进入全屏';$('full').title=s;$('full').setAttribute('aria-label',s);if(view)view.size();});
-  function updateLapInfo(){
-    $('lap-info').textContent=mode==='practice'?'不限圈数':selectedTrack.lapCount+' 圈';
+  function updateRaceInfo(){
+    const track=selectedTrack;
+    const opponents=mode==='race'||mode==='item' ? ' · '+track.rivalCount+' 名对手' : '';
+    $('track-kicker').textContent=track.kicker+' · '+track.surface.name+opponents;
+    $('lap-info').textContent=mode==='practice'?'不限圈数':track.lapCount+' 圈';
   }
   function selectMode(next){
     mode=next;saveLocal('mode',mode);
@@ -101,7 +104,7 @@
       const selected=b.dataset.mode===next;b.classList.toggle('selected',selected);b.setAttribute('aria-pressed',String(selected));
       if(selected)$('mode-index').textContent='0'+(i+1);
     });
-    updateLapInfo();
+    updateRaceInfo();
     $('start').querySelector('span').textContent=mode==='practice'?'开始练习':'开始比赛';
     const action=mode==='item'?'道具':'氮气';
     $('action-label').textContent=action;document.querySelector('[data-control="ControlLeft"]').textContent=action;
@@ -109,9 +112,8 @@
   document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{selectMode(b.dataset.mode);});
   let mapPoint,mapPath;
   function selectTrack(track){
-    $('track-kicker').textContent=track.kicker+' · '+track.surface.name;
     selectedTrack=track;saveLocal('track',track.id);
-    updateLapInfo();
+    updateRaceInfo();
     const xs=track.rows.map(row=>row[0]),zs=track.rows.map(row=>row[2]);
     const minX=Math.min(...xs),minZ=Math.min(...zs),maxX=Math.max(...xs),maxZ=Math.max(...zs);
     const mapScale=Math.min(90/(maxX-minX),98/(maxZ-minZ));
@@ -227,12 +229,12 @@
     catch(error){await Promise.allSettled(tasks);throw error;}
   }
   async function loadWorld(){
-    await Promise.all([window.Race3D||script('vendor/three.min.js'),window.KartModels||script('assets/models.js?v=8'),window.KartPhysics||script('driving.js?v=21')]);
+    await Promise.all([window.Race3D||script('vendor/three.min.js'),window.KartModels||script('assets/models.js?v=8'),window.KartPhysics||script('driving.js?v=22')]);
     await Promise.all([
       window.KartDriverGeometry||script('driver-geometry.js?v=1'),window.KartWheels||script('kart-wheels.js?v=8'),
       window.KartFinish||script('kart-finish.js?v=8'),window.KartExhaust||script('kart-exhaust.js?v=11')
     ]);
-    if(!window.KartView)await script('renderer.js?v=18');
+    if(!window.KartView)await script('renderer.js?v=19');
     view=new window.KartView($('world'));await view.init();
   }
   async function loadTrack(track){
@@ -245,15 +247,21 @@
     delete window.KartTrackModels[modelId];
   }
   function loadItemView(){
-    return Promise.all([window.KartItemArt||script('assets/item-scene.js'),window.KartItemView||script('item-view.js?v=12')]);
+    return Promise.all([window.KartItemArt||script('assets/item-scene.js'),window.KartItemView||script('item-view.js?v=13')]);
   }
-  async function prepareLineup(){
+  async function prepareLineup(race){
     const raceView=view;
-    const count=mode==='race'||mode==='item'?4:1;
     const carStart=cars.indexOf(selectedKart),driverStart=drivers.indexOf(selectedDriver);
-    const lineup=Array.from({length:count},(_,i)=>({
-      kart:cars[(carStart+i)%cars.length],driver:drivers[(driverStart+i)%drivers.length]
-    }));
+    const lineup=[race,...race.rivals];
+    const karts=new Set(),roster=new Set();
+    lineup.forEach((racer,i)=>{
+      racer.kart=cars[(carStart+i)%cars.length];
+      const driver=drivers[(driverStart+i)%drivers.length];
+      karts.add(racer.kart);roster.add(driver);
+      // Reuse the model, but distinguish repeat drivers in the standings.
+      const number=1+Math.floor(i/drivers.length);
+      racer.driver=number===1 ? driver : {...driver,name:driver.name+' '+number+'号'};
+    });
     async function loadKart(kart){
       if(raceView.kartModels.has(kart.id))return;
       window.KartBodies??={};
@@ -267,9 +275,8 @@
       try{await raceView.registerDriver(driver.id,window.KartDrivers[driver.id]);}
       catch(error){delete window.KartDrivers[driver.id];throw error;}
     }
-    await loadTogether(lineup.flatMap(({kart,driver})=>[loadKart(kart),loadDriver(driver)]));
+    await loadTogether([...Array.from(karts,loadKart),...Array.from(roster,loadDriver)]);
     raceView.setLineup(lineup);
-    return lineup;
   }
   async function start(){
     if(state==='loading')return;
@@ -280,13 +287,13 @@
       audio.music.select(selectedTrack,script);
       if(!muted)audio.music.preload();
       assetsReady??=loadWorld();await assetsReady;
-      const [lineup]=await loadTogether([prepareLineup(),loadTrack(selectedTrack),mode==='item'&&loadItemView()]);
-      if(mode==='item')await view.prepareItems();
       race=new window.KartPhysics.Race(mode,selectedTrack,selectedKart);
-      race.driver=lineup[0].driver;
-      race.rivals.forEach((rival,i)=>Object.assign(rival,lineup[i+1]));
+      await loadTogether([prepareLineup(race),loadTrack(selectedTrack),race.items&&loadItemView()]);
+      if(race.items)await view.prepareItems(race.items.cars.length);
       clearFinishCall();$('lobby').hidden=true;$('race-screen').hidden=false;window.scrollTo(0,0);
       $('race-mode-name').textContent=modes[mode];document.querySelector('.race-title b').textContent=selectedTrack.name;
+      $('place').hidden=!race.rivals.length;
+      $('rank-total').textContent=' / '+(race.rivals.length+1);
       $('race-screen').setAttribute('aria-label',selectedTrack.name+'比赛');state='racing';document.title=selectedTrack.name+' · '+modes[mode];
       notice='';noticeTime=0;itemMessage='';itemMessageIcon='';itemMessageUntil=0;
       trayAnimations().forEach(animation=>animation.cancel());
@@ -403,7 +410,6 @@
     document.querySelector('.slot-primary').classList.toggle('full',race.bottles>=1);
     document.querySelector('.slot-reserve').classList.toggle('full',race.bottles>=2);
     $('lap').textContent=race.lap+' / '+(race.totalLaps===Infinity?'∞':race.totalLaps);$('timer').textContent=fmt(race.elapsed);
-    $('place').hidden=!race.rivals.length;
     if($('rank-number').textContent!==String(race.rank))$('rank-number').textContent=race.rank;
     $('nitro-fill').style.width=(race.bottles>=2?146:race.charge*146)+'px';$('nitro-title').textContent='N₂O × '+race.bottles;
     $('drift-label').textContent=race.boost>0?'氮气加速':race.drift?'正在集气':race.bottles?'Ctrl 释放':'漂移集气';

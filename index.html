@@ -10,7 +10,7 @@
   <script defer src="assets/route.js"></script>
   <script defer src="assets/track-routes.js"></script>
   <script defer src="assets/glacier-boundary.js"></script>
-  <script defer src="tracks.js?v=17"></script>
+  <script defer src="tracks.js?v=18"></script>
   <script defer src="track-picker.js?v=4"></script>
   <script defer src="karts.js?v=9"></script>
   <script defer src="kart-picker.js?v=2"></script>
@@ -19,10 +19,10 @@
   <script defer src="assets/audio/samples.js?v=2"></script>
   <script defer src="assets/audio/item-samples.js"></script>
   <script defer src="audio.js?v=11"></script>
-  <script defer src="item-race.js?v=12"></script>
-  <link rel="stylesheet" href="finish-view.css?v=13">
+  <script defer src="item-race.js?v=13"></script>
+  <link rel="stylesheet" href="finish-view.css?v=14">
   <script defer src="finish-view.js?v=14"></script>
-  <script defer src="app.js?v=29"></script>
+  <script defer src="app.js?v=30"></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -90,7 +90,7 @@
   <section id="race-screen" hidden aria-label="城镇高速公路比赛">
     <div id="world"></div><div class="race-edge"></div>
     <div class="hud-top"><div class="race-title"><span class="checkers"></span><b>城镇高速公路</b><small id="race-mode-name"></small></div><button id="pause" class="icon-btn" aria-label="暂停比赛"><svg><use href="#i-pause"/></svg></button></div>
-    <div class="left-hud"><div id="place" hidden><b class="place-value" id="rank-number">4</b><b class="place-total"> / 4</b></div><div class="lap-box"><span>LAP</span><strong id="lap"></strong></div><div class="race-clock" id="timer">00:00.00</div></div>
+    <div class="left-hud"><div id="place" hidden><b class="place-value" id="rank-number"></b><b class="place-total" id="rank-total"></b></div><div class="lap-box"><span>LAP</span><strong id="lap"></strong></div><div class="race-clock" id="timer">00:00.00</div></div>
     <div class="corner-map"><svg id="race-map" viewBox="0 0 104 110" role="img" aria-label="赛道小地图"></svg></div>
     <div id="finish-call" role="status" aria-label="已冲过终点" hidden><span class="finish-stripe"><b>FINISH!</b></span></div>
     <div id="finish-wait" hidden>

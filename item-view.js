@@ -93,7 +93,7 @@
     }
   }
   class ItemView {
-    constructor(scene){
+    constructor(scene,count){
       const {T}=window.Race3D,art=window.KartItemArt;
       this.root=new T.Group();scene.add(this.root);
       const loader=new T.TextureLoader(),pending=[];
@@ -112,9 +112,15 @@
       this.crates.frustumCulled=false;this.crates.instanceMatrix.setUsage(T.DynamicDrawUsage);
       this.root.add(this.crates);this.transform=new T.Object3D();
       const sphere=new T.SphereGeometry(1,26,18),pattern=texture(art.textures.shield);
-      this.shells=Array.from({length:4},()=>{
-        const shell=new T.Mesh(sphere,shellMaterial(T,pattern));this.root.add(shell);return shell;
-      });
+      this.shells=[];
+      this.setCarCount=count=>{
+        while(this.shells.length<count){
+          const shell=new T.Mesh(sphere,shellMaterial(T,pattern));
+          this.root.add(shell);this.shells.push(shell);
+        }
+        for(const shell of this.shells)shell.visible=false;
+      };
+      this.setCarCount(count);
       this.particles=new Particles(T,texture(art.textures.atlas,true));this.root.add(this.particles.mesh);
       this.ready=Promise.all(pending);
       this.ready.catch(error=>console.error('道具贴图载入失败',error));

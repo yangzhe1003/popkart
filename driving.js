@@ -95,6 +95,22 @@
     return {road,length,segmentAt,sample,pose,locate};
   }
   const village=makeCourse(window.KartRoute);
+  const gridSpacing=7;
+  function makeRivals(count, playerDistance, mode) {
+    // Stagger pairs ahead of the player, centering a lone front runner.
+    // Leave the middle open for launch boosts before aiming for the item rows.
+    const lines=mode==='item' ? [7.3,2.4,10.5] : [6.8,3.4,10.2];
+    return Array.from({length:count},(_,index)=>{
+      const row=Math.floor(index/2),side=index%2 ? 1 : -1;
+      const solo=index===count-1 && count%2===1;
+      const distance=playerDistance+(row+1)*gridSpacing;
+      const startLine=side*(row%2 ? 5.2 : 8.6);
+      const lane=solo ? 0 : startLine;
+      const line=solo ? 0 : side*lines[row%lines.length];
+      const pace=47+6*index/Math.max(1,count-1);
+      return {distance,lane,startLine,line,pace,speed:0,finish:0,index};
+    });
+  }
   class Race {
     constructor(mode, track=window.KartTracks?.[0], kart) {
       this.track=track;
@@ -112,13 +128,18 @@
       this.laps=[]; this.lapStart=0; this.lap=1; this.nextGate=length/4;
       this.speed=0; this.drift=0; this.driftTime=0; this.slide=0; this.charge=0;
       this.bottles=0; this.boost=0; this.miniBoost=0; this.steer=0; this.crashDelay=0;
-      this.distance=0; this.index=0; this.s=0; this.lane=0; this.turnBack=0; this.events=[];
-      const opponents=mode==='race'||mode==='item';
-      if(opponents){
-        this.distance=-16;this.s=loop(this.distance,length);this.index=segmentAt(this.s)[0];this.lane=3.4;
+      const count=mode==='race'||mode==='item' ? track.rivalCount : 0;
+      this.distance=count ? -gridSpacing*(1+Math.ceil(count/2)) : 0;
+      this.s=loop(this.distance,length);this.index=segmentAt(this.s)[0];
+      this.lane=0; this.turnBack=0; this.events=[];
+      Object.assign(this,pose(this.s));
+      if(count){
+        // Face the start line even when the back row sits on a bend.
+        const start=pose(0);
+        this.heading=Math.atan2(start.x-this.x,start.z-this.z);
       }
-      Object.assign(this,pose(this.s,this.lane));this.travel=this.heading;
-      this.rivals=opponents?[-3.4,3.4,-3.4].map((lane,i)=>({distance:[-15.9,-7,-7][i],lane,speed:0,finish:0,index:i})): [];
+      this.travel=this.heading;
+      this.rivals=makeRivals(count,this.distance,mode);
       this.items=mode==='item'?new window.KartItems.ItemRace(this):null;
       this.rank=this.rivals.length+1;
     }
@@ -377,18 +398,18 @@
         const p=pose(r.distance), ahead=pose(r.distance+26);
         const curve=Math.min(1,Math.abs(angle(ahead.heading-p.heading)));
         const tuning=r.tuning??=window.KartGarage.performanceOn(r.kart,this.track);
-        let target=[47,50,53][r.index]*tuning.topSpeed-curve*19/tuning.grip+Math.sin(r.distance*.005+r.index)*1.7;
+        let target=r.pace*tuning.topSpeed-curve*19/tuning.grip+Math.sin(r.distance*.005+r.index)*1.7;
         let response=.57*tuning.acceleration;
         if(r.gear?.hitUntil>now){target=0;response=r.gear.hitKind==='fly'?4.6:2.6;}
         else if(r.gear?.boostUntil>now){target+=23*tuning.boost;response=1;}
         r.speed=blend(r.speed,target,response,dt);
         r.distance+=r.speed*dt;
         if(r.distance>=length*this.totalLaps && (this.finishDeadline===null || now<=this.finishDeadline)){r.finish=now;this.startFinishClock();continue;}
-        const racingLine=this.items?[-7.3,7.3,-2.4]:[-3.4,3.4,.3];
         const surface=pose(r.distance);
-        const laneTarget=clamp(racingLine[r.index]+Math.sin(r.distance*.015+r.index)*.8,
+        const line=r.distance<60 ? r.startLine : r.line;
+        const laneTarget=clamp(line+Math.sin(r.distance*.015+r.index)*.8,
           -Math.min(surface.left,ahead.left)+1.55,Math.min(surface.right,ahead.right)-1.55);
-        r.lane=clamp(blend(r.lane,laneTarget,2,dt),-surface.left+1.55,surface.right-1.55);
+        r.lane=clamp(blend(r.lane,laneTarget,Math.min(2,r.speed*.08),dt),-surface.left+1.55,surface.right-1.55);
         if(this.done)continue;
         const gap=loop(r.distance-this.s+length/2,length)-length/2;
         if(Math.abs(gap)<3.5 && Math.abs(this.lane-r.lane)<2.6 && this.crashDelay<=0){

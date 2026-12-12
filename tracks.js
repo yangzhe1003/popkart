@@ -89,6 +89,7 @@
   for(const track of window.KartTracks){
     track.music=playlists[track.id];
     track.surface=surfaces[track.id];
+    track.rivalCount=3+track.difficulty;
   }
   // Local reverse challenges share the forward scene. Keep row zero at the
   // finish and swap the left/right bounds as the driving direction changes.
