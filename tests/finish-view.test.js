@@ -42,3 +42,9 @@ test('time trial shows total and fastest lap without opponent rows', () => {
   assert.match(html,/95.*?最快单圈.*?47/s);
   assert.doesNotMatch(html,/<table/);
 });
+
+test('three-lap results label each split and mark the fastest lap', () => {
+  const html = render({...event(),laps:[33,32,30]});
+  assert.match(html,/第一圈<b>33<\/b>.*第二圈<b>32<\/b>.*第三圈<b>30<\/b><small>最快<\/small>/s);
+  assert.doesNotMatch(html,/undefined|第四圈/);
+});

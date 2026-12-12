@@ -52,7 +52,8 @@
 .finish-board th small{background:#132338;color:var(--yellow);padding:.1em .4em;border-radius:4px;font-size:.72em}
 .finish-board td:nth-child(3),.finish-board td:last-child{font-size:.84em;opacity:.85}
 .finish-board td:nth-child(4){font:800 1.21em Arial,sans-serif}
-.finish-splits{display:flex;align-items:center;gap:1.6em;margin-top:1em;font-size:.8em;color:#acc3dc}
+.finish-splits{display:flex;flex-wrap:wrap;align-items:center;gap:.6em 1.6em;margin-top:1em;font-size:.8em;color:#acc3dc}
+.finish-splits>div{white-space:nowrap}
 .finish-splits b{margin-left:.5em;font:700 1.25em Arial,sans-serif;color:white}
 .finish-splits small{color:var(--cyan);margin-left:.45em}
 .finish-splits span{display:flex;align-items:center;gap:.35em;margin-left:auto;color:var(--yellow);font-weight:bold}
@@ -76,7 +77,7 @@
   .finish-board{width:100%;font-size:clamp(12px,3.55vw,18px)}
   .finish-board :is(td,th){padding:.45em .28em}
   .finish-board tr>:last-child{padding-right:.65em}
-  .finish-splits{flex-wrap:wrap;gap:.7em}
+  .finish-splits{gap:.7em}
   .finish-splits svg{width:14px}
   .finish-actions button{flex:1}
 }

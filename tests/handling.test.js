@@ -67,7 +67,7 @@ test('glacier bends use the ice outline even outside the racing line', () => {
   assert.ok(race.shoreline(338,-617),'the actual shore still blocks the kart');
 });
 
-test('glacier: two laps across five lines with each kart', () => {
+test('glacier: finish across five lines with each kart', () => {
   for(const car of cars)for(const lane of [-12,-6,0,6,12]){
     const race = new Race('time',ice,car);
     race.countdown = 0;

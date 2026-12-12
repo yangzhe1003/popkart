@@ -23,7 +23,10 @@
   let records=loadLocal('records',[]);
   if(!Array.isArray(records))records=[];
   records=records.filter(r=>r && ['time','race','item'].includes(r.mode) && Number.isFinite(r.time) && Number.isFinite(r.bestLap) && Number.isFinite(r.date));
-  for(const record of records)record.track??=defaultTrack.id;
+  for(const record of records){
+    record.track??=defaultTrack.id;
+    record.lapCount??=2; // All results saved before per-track lap counts were two-lap races.
+  }
   const linkedMode=query.get('mode');
   let mode=Object.hasOwn(modes,linkedMode)?linkedMode:loadLocal('mode','race');if(!Object.hasOwn(modes,mode))mode='race';
   let muted=loadLocal('muted',false),state='lobby',race=null,view=null,assetsReady=null;
@@ -89,13 +92,17 @@
   document.addEventListener('keydown',e=>{if(!e.repeat)syncMenuMusic(true);});
   $('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch{showDialog('full','DISPLAY','全屏显示','<p class="muted-text">当前窗口未开放全屏。可使用浏览器的全屏功能继续游戏。</p>');}};
   document.addEventListener('fullscreenchange',()=>{const s=document.fullscreenElement?'退出全屏':'进入全屏';$('full').title=s;$('full').setAttribute('aria-label',s);if(view)view.size();});
+  function updateLapInfo(){
+    $('lap-info').textContent=mode==='practice'?'不限圈数':selectedTrack.lapCount+' 圈';
+  }
   function selectMode(next){
     mode=next;saveLocal('mode',mode);
     document.querySelectorAll('[data-mode]').forEach((b,i)=>{
       const selected=b.dataset.mode===next;b.classList.toggle('selected',selected);b.setAttribute('aria-pressed',String(selected));
       if(selected)$('mode-index').textContent='0'+(i+1);
     });
-    $('lap-info').textContent=mode==='practice'?'不限圈数':'2 圈';$('start').querySelector('span').textContent=mode==='practice'?'开始练习':'开始比赛';
+    updateLapInfo();
+    $('start').querySelector('span').textContent=mode==='practice'?'开始练习':'开始比赛';
     const action=mode==='item'?'道具':'氮气';
     $('action-label').textContent=action;document.querySelector('[data-control="ControlLeft"]').textContent=action;
   }
@@ -104,6 +111,7 @@
   function selectTrack(track){
     $('track-kicker').textContent=track.kicker+' · '+track.surface.name;
     selectedTrack=track;saveLocal('track',track.id);
+    updateLapInfo();
     const xs=track.rows.map(row=>row[0]),zs=track.rows.map(row=>row[2]);
     const minX=Math.min(...xs),minZ=Math.min(...zs),maxX=Math.max(...xs),maxZ=Math.max(...zs);
     const mapScale=Math.min(90/(maxX-minX),98/(maxZ-minZ));
@@ -182,10 +190,32 @@
     '<p class="muted-text guide-note">开车碰问号箱即可拾取道具，最多存两个，先捡先用。手机点「道具」使用。</p>'+
     [['banana','留在车后，让踩中的车打滑。'],['fly','锁定前一名车手，用水泡将其困住。'],['shield','短时间内抵挡一次攻击。'],['boost',selectedKart.itemBoost?'拾取后自动强化，喷射持续约四秒。':'立即加速，持续约三秒。']].map(([id,tip])=>'<div class="guide-item"><i class="gear-icon" data-item="'+id+'"></i><b>'+window.KartItems.itemName(id,selectedKart)+'</b><span>'+tip+'</span></div>').join(''):
     '<p class="muted-text guide-note">持续漂移可积攒氮气。集满一管获得一瓶，最多储存两瓶。</p>'));
+  function recordRow(r,i){
+    const driver=findDriver(r.driver)||defaultDriver;
+    const kart=findKart(r.kart)||defaultKart;
+    const date=new Date(r.date).toLocaleDateString('zh-CN');
+    const rank=r.mode==='item'&&Number.isInteger(r.rank)?' · 第 '+r.rank+' 名':'';
+    return `<div class="record-row"><div><b>${String(i+1).padStart(2,'0')}　${modes[r.mode]}</b>
+      <small>${driver.name} · ${kart.name} · ${date}${rank} · 最快单圈 ${fmt(r.bestLap)}</small></div>
+      <strong>${fmt(r.time)}</strong></div>`;
+  }
   $('nav-records').onclick=()=>{
     const sorted=records.filter(r=>r.track===selectedTrack.id).sort((a,b)=>a.time-b.time);
-    const html=sorted.length?sorted.slice(0,12).map((r,i)=>'<div class="record-row"><div><b>'+String(i+1).padStart(2,'0')+'　'+modes[r.mode]+'</b><small>'+(findDriver(r.driver)||defaultDriver).name+' · '+(findKart(r.kart)||defaultKart).name+' · '+new Date(r.date).toLocaleDateString('zh-CN')+(r.mode==='item'&&Number.isInteger(r.rank)?' · 第 '+r.rank+' 名':'')+' · 最快单圈 '+fmt(r.bestLap)+'</small></div><strong>'+fmt(r.time)+'</strong></div>').join(''):'<div class="empty-copy"><svg class="empty-icon"><use href="#i-cup"/></svg><b>还没有完赛记录</b><p class="muted-text">完成一场竞速、道具赛或计时挑战，即可在这里查看成绩。</p></div>';
-    showDialog('records','PERSONAL RECORDS','比赛记录','<p class="muted-text">'+selectedTrack.name+'</p>'+html);
+    const groups=new Map([[selectedTrack.lapCount,[]]]);
+    for(const r of sorted){
+      if(!Number.isInteger(r.lapCount)||r.lapCount<1)continue;
+      if(!groups.has(r.lapCount))groups.set(r.lapCount,[]);
+      groups.get(r.lapCount).push(r);
+    }
+    let html='';
+    for(const [count,group] of groups){
+      const title=count===selectedTrack.lapCount?selectedTrack.name:'历史成绩';
+      html+='<p class="muted-text">'+title+' · '+count+' 圈</p>';
+      html+=group.length?group.slice(0,12).map(recordRow).join(''):
+        `<div class="empty-copy"><svg class="empty-icon"><use href="#i-cup"/></svg><b>还没有 ${count} 圈完赛记录</b>
+          <p class="muted-text">完成一场竞速、道具赛或计时挑战，即可在这里查看成绩。</p></div>`;
+    }
+    showDialog('records','PERSONAL RECORDS','比赛记录',html);
   };
   $('nav-lobby').onclick=()=>{closeDialog();window.scrollTo({top:0,behavior:'smooth'});};
   function script(src){
@@ -197,7 +227,7 @@
     catch(error){await Promise.allSettled(tasks);throw error;}
   }
   async function loadWorld(){
-    await Promise.all([window.Race3D||script('vendor/three.min.js'),window.KartModels||script('assets/models.js?v=8'),window.KartPhysics||script('driving.js?v=20')]);
+    await Promise.all([window.Race3D||script('vendor/three.min.js'),window.KartModels||script('assets/models.js?v=8'),window.KartPhysics||script('driving.js?v=21')]);
     await Promise.all([
       window.KartDriverGeometry||script('driver-geometry.js?v=1'),window.KartWheels||script('kart-wheels.js?v=8'),
       window.KartFinish||script('kart-finish.js?v=8'),window.KartExhaust||script('kart-exhaust.js?v=11')
@@ -312,7 +342,7 @@
         if(race.items)audio.endItemBoost(race);
         view.actors[0].exhaust.reset();view.snapCamera=true;say('已回到赛道',.7);
       }
-      if(name==='lap'){beep(825,.2);say(race.mode==='practice'?'第 '+race.lap+' 圈':'最后一圈',1.35);}
+      if(name==='lap'){beep(825,.2);say(race.lap===race.totalLaps?'最后一圈':'第 '+race.lap+' 圈',1.35);}
     }
     race.events.length=0;
   }
@@ -372,7 +402,7 @@
     boostLamp.classList.toggle('active',race.boost>0 || race.miniBoost>0);
     document.querySelector('.slot-primary').classList.toggle('full',race.bottles>=1);
     document.querySelector('.slot-reserve').classList.toggle('full',race.bottles>=2);
-    $('lap').textContent=race.lap+' / '+(mode==='practice'?'∞':'2');$('timer').textContent=fmt(race.elapsed);
+    $('lap').textContent=race.lap+' / '+(race.totalLaps===Infinity?'∞':race.totalLaps);$('timer').textContent=fmt(race.elapsed);
     $('place').hidden=!race.rivals.length;
     if($('rank-number').textContent!==String(race.rank))$('rank-number').textContent=race.rank;
     $('nitro-fill').style.width=(race.bottles>=2?146:race.charge*146)+'px';$('nitro-title').textContent='N₂O × '+race.bottles;
@@ -456,8 +486,8 @@
     if(state!=='racing')return;
     state='runout';clearKeys();
     if(race.items)audio.endItemBoost(race);
-    const entry={mode,track:race.track.id,kart:selectedKart.id,driver:race.driver.id,time:race.elapsed,bestLap:Math.min(...race.laps),date:Date.now(),rank:race.rank};
-    const sameEvent=r=>r.track===entry.track&&r.mode===mode;
+    const entry={mode,track:race.track.id,lapCount:race.totalLaps,kart:selectedKart.id,driver:race.driver.id,time:race.elapsed,bestLap:Math.min(...race.laps),date:Date.now(),rank:race.rank};
+    const sameEvent=r=>r.track===entry.track&&r.mode===mode&&r.lapCount===entry.lapCount;
     const results=records.filter(sameEvent);
     personalBest=results.every(r=>r.time>entry.time);
     results.push(entry);results.sort((a,b)=>a.time-b.time);

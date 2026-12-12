@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const lapNames = ['第一圈', '第二圈'];
+  const lapNumber = new Intl.NumberFormat('zh-CN', {numberingSystem:'hanidec'});
   const escape = value => String(value).replace(/[&<>"']/g, char => ({
     '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
   })[char]);
@@ -35,7 +35,7 @@
     const fastest = Math.min(...race.laps);
     const result = !race.done ? '未完成' : ranked ? `第 <b>${race.rank}</b> 名` : formatTime(race.elapsed);
     const splits = race.laps.map((lap,i) =>
-      `<div>${lapNames[i]}<b>${formatTime(lap)}</b>${lap === fastest ? '<small>最快</small>' : ''}</div>`).join('');
+      `<div>第${lapNumber.format(i+1)}圈<b>${formatTime(lap)}</b>${lap === fastest ? '<small>最快</small>' : ''}</div>`).join('');
     return `<header class="finish-heading">
         <h2 id="results-title">比赛成绩</h2><span>RACE RESULTS</span>
         <p>${escape(race.track.name)} · ${escape(modeName)}</p>

@@ -27,15 +27,15 @@
     [551,16,19],[561,37,30],[571,36,40],[581,34,24],[591,24,20],
     [600,21,19],[610,26,21]]);
   window.KartTracks=[
-    {id:'village',name:'城镇高速公路',english:'VILLAGE HIGHWAY',kicker:'经典赛道',difficulty:2,color:'#ffdb50',sky:0x8bd1ff,fog:0xace0fb,density:.00058,rows:window.KartRoute},
-    {id:'forest',name:'森林木桶',english:'FOREST · I01',kicker:'森林主题',difficulty:1,color:'#8ed785',sky:0x9cdafa,fog:0xabedda,fogRange:[80,400],rows:routes.forest,
+    {id:'village',name:'城镇高速公路',english:'VILLAGE HIGHWAY',kicker:'经典赛道',difficulty:2,lapCount:2,color:'#ffdb50',sky:0x8bd1ff,fog:0xace0fb,density:.00058,rows:window.KartRoute},
+    {id:'forest',name:'森林木桶',english:'FOREST · I01',kicker:'森林主题',difficulty:1,lapCount:3,color:'#8ed785',sky:0x9cdafa,fog:0xabedda,fogRange:[80,400],rows:routes.forest,
       pickups:[[118.2,7.3],[118.3,-0.4],[118.3,3.4],[118.4,-8.1],[118.4,-4.2],[679.5,-12.3],[679.5,-6.7],[679.5,-1.1],[679.5,4.5],[679.5,10.1],[1005.2,-7.1],[1006.2,-3.4],[1007.3,0.2],[1008.9,3.6],[1284.9,15.5],[1285,10.5],[1285,5.6],[1285.1,0.6],[1285.6,-4.4],[1840.5,-4.2],[1840.5,-9.1],[1840.6,5.8],[1840.6,0.8],[1840.7,10.8]]},
-    {id:'desert',name:'沙漠地狱沙丘',english:'DESERT · I01',kicker:'沙漠主题',difficulty:2,color:'#f9b86b',sky:0xa4d8ee,fog:0xfab432,density:.00425,rows:routes.desert,
+    {id:'desert',name:'沙漠地狱沙丘',english:'DESERT · I01',kicker:'沙漠主题',difficulty:2,lapCount:3,color:'#f9b86b',sky:0xa4d8ee,fog:0xfab432,density:.00425,rows:routes.desert,
       pickups:[[91.8,-1.8],[91.8,2],[91.8,5.8],[91.8,9.6],[91.9,-9.4],[91.9,-5.6],[406.2,11.8],[406.2,7],[406.2,2.3],[406.2,-2.4],[406.2,-7.1],[406.2,-11.9],[610.7,-11.8],[611.6,-7.9],[612.7,-3.9],[613.3,0],[614,4],[614.6,8],[956.5,-10],[956.7,-5.9],[956.9,-1.8],[957.2,2.3],[957.5,6.5],[957.8,10.6],[1229.1,-12.7],[1229.1,-7.4],[1229.1,-2.2],[1229.1,3],[1229.2,8.2],[1229.2,13.4],[1501.1,13.3],[1501.2,7.8],[1501.4,2.3],[1501.5,-3.2],[1501.7,-8.7],[1501.7,-14.2]]},
-    {id:'glacier',name:'冰河冰峰裂谷',english:'ICE · I01',kicker:'冰河主题',difficulty:4,color:'#7edbff',sky:0xa5d6f4,fog:0xfff0fc,fogRange:[350,700],rows:glacierRows,softEdges:true,basin:{start:276,end:605,rings:window.GlacierBoundary}},
-    {id:'mine',name:'矿山宝石开采场',english:'MINE · I01',kicker:'矿山主题',difficulty:3,color:'#c6a1ff',sky:0x7b91a6,fog:0x978a6a,density:.0025,rows:routes.mine,
+    {id:'glacier',name:'冰河冰峰裂谷',english:'ICE · I01',kicker:'冰河主题',difficulty:4,lapCount:3,color:'#7edbff',sky:0xa5d6f4,fog:0xfff0fc,fogRange:[350,700],rows:glacierRows,softEdges:true,basin:{start:276,end:605,rings:window.GlacierBoundary}},
+    {id:'mine',name:'矿山宝石开采场',english:'MINE · I01',kicker:'矿山主题',difficulty:3,lapCount:3,color:'#c6a1ff',sky:0x7b91a6,fog:0x978a6a,density:.0025,rows:routes.mine,
       pickups:[[185.3,6.9],[185.4,3.7],[185.5,0.5],[185.6,-5.9],[185.6,-2.7],[416.3,15],[416.5,11.3],[416.7,7.5],[416.9,3.8],[417.2,0],[417.4,-3.7],[417.6,-7.4],[714.1,2.8],[714.1,6],[714.2,-3.4],[714.2,-0.3],[714.8,-6.4],[1021.9,7.7],[1022,4.5],[1022,1.4],[1022.1,-1.8],[1022.1,-4.9],[1022.2,-8.1],[1251.3,-3.2],[1251.4,3],[1251.4,-0.1],[1807.5,7.5],[1807.5,4.5],[1807.6,1.4],[1807.7,-1.6],[1807.8,-4.6],[1807.9,-7.7],[2126,9.3],[2126.6,5.9],[2127.3,2.6],[2127.9,-0.8],[2128.6,-4.1],[2128.9,-7.5]]},
-    {id:'castle',name:'大城堡泡沫厨房',english:'CASTLE · I01',kicker:'大城堡主题',difficulty:2,color:'#ff9fa7',sky:0xddc5ae,fog:0xb8e0ff,fogRange:[300,600],rows:routes.castle,
+    {id:'castle',name:'大城堡泡沫厨房',english:'CASTLE · I01',kicker:'大城堡主题',difficulty:2,lapCount:3,color:'#ff9fa7',sky:0xddc5ae,fog:0xb8e0ff,fogRange:[300,600],rows:routes.castle,
       pickups:[[125.2,-11.2],[125.2,5.9],[125.2,1.5],[125.2,-2.6],[125.2,-6.9],[125.2,10.4],[484.3,-17.4],[484.8,-13.3],[485.4,-9.2],[485.8,-5],[486.3,-0.9],[486.8,3.2],[487.1,7.4],[487.4,11.6],[938.8,-5.8],[938.8,-9.8],[938.9,-2],[938.9,1.9],[938.9,5.7],[938.9,9.6],[1222.8,8.7],[1223.6,4.5],[1224.3,0.5],[1224.9,-3.5],[1225.4,-7.6],[1226,-11.7],[1496.9,-11.4],[1497.1,-7.2],[1497.3,-3.2],[1497.5,0.9],[1497.7,5],[1497.9,9.1],[1498.1,13.1]]}
   ];
   // Original CN titles and playback trims relative to -15 LUFS.

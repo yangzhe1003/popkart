@@ -108,6 +108,7 @@
       this.resetInput();this.miniReady='';this.miniFrom=0;this.miniUntil=0;this.miniKickUntil=0;
       this.airTime=0;this.verticalSpeed=0;
       this.finishDeadline=null;
+      this.totalLaps=mode==='practice'?Infinity:track.lapCount;
       this.laps=[]; this.lapStart=0; this.lap=1; this.nextGate=length/4;
       this.speed=0; this.drift=0; this.driftTime=0; this.slide=0; this.charge=0;
       this.bottles=0; this.boost=0; this.miniBoost=0; this.steer=0; this.crashDelay=0;
@@ -247,7 +248,7 @@
         const gates=Math.round(this.nextGate/(length/4));this.nextGate=(gates+1)*length/4;
         if(gates%4===0){
           this.laps.push(this.elapsed-this.lapStart);this.lapStart=this.elapsed;
-          if(this.mode!=='practice' && this.lap>=2){
+          if(this.lap>=this.totalLaps){
             this.done=true;this.cancelMini();this.boost=0;this.miniBoost=0;this.drift=0;
             this.startFinishClock();break;
           }
@@ -382,7 +383,7 @@
         else if(r.gear?.boostUntil>now){target+=23*tuning.boost;response=1;}
         r.speed=blend(r.speed,target,response,dt);
         r.distance+=r.speed*dt;
-        if(r.distance>=length*2 && (this.finishDeadline===null || now<=this.finishDeadline)){r.finish=now;this.startFinishClock();continue;}
+        if(r.distance>=length*this.totalLaps && (this.finishDeadline===null || now<=this.finishDeadline)){r.finish=now;this.startFinishClock();continue;}
         const racingLine=this.items?[-7.3,7.3,-2.4]:[-3.4,3.4,.3];
         const surface=pose(r.distance);
         const laneTarget=clamp(racingLine[r.index]+Math.sin(r.distance*.015+r.index)*.8,
