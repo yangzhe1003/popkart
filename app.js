@@ -40,8 +40,11 @@
   const resultSong={id:'game_result',title:'比赛结果',trim:.589,loop:false};
   let finishSheet='';
   let observedContext=null;
-  function refreshKeys(){keys.clear();for(const k of keyboard)keys.add(k);for(const k of touch.values())keys.add(k);}
-  function clearKeys(){keyboard.clear();touch.clear();keys.clear();document.querySelectorAll('.pushed').forEach(b=>b.classList.remove('pushed'));}
+  function refreshKeys(){keys.clear();for(const k of keyboard)keys.add(k);for(const k of touch.values())keys.add(k);
+    // A quick lift and re-press can both happen between physics frames.
+    if(race && !keys.has('ArrowUp') && !keys.has('KeyW'))race.gasHeld=false;
+  }
+  function clearKeys(){keyboard.clear();touch.clear();refreshKeys();document.querySelectorAll('.pushed').forEach(b=>b.classList.remove('pushed'));}
   function armSound(){if(!muted)audio.unlock();}
   function beep(frequency,duration,volume=.07){if(!muted)audio.beep(frequency,duration,volume);}
   function play(name,volume){if(!muted)audio.sample(name,volume);}
@@ -171,7 +174,9 @@
   $('popup').addEventListener('click',e=>{if(e.target!==$('popup'))return;const r=$('popup').getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dismiss();});
   $('guide').onclick=()=>showDialog('guide','DRIVING CONTROLS','操作指南',[
     ['加速','↑ / W'],['刹车 · 停车后倒车','↓ / S'],['向左 / 向右转向','← → / A D'],['按住转向并漂移','Shift'],[mode==='item'?'使用当前道具':'使用氮气','Ctrl / 空格'],['赛道复位','R'],['暂停 / 继续','Esc / P']
-  ].map(([a,b])=>'<div class="control-row"><span>'+a+'</span><kbd>'+b+'</kbd></div>').join('')+(mode==='item'?
+  ].map(([a,b])=>'<div class="control-row"><span>'+a+'</span><kbd>'+b+'</kbd></div>').join('')+
+    '<p class="muted-text guide-note">手动小喷用 ↑、W 或触屏油门。已踩住时，先松开再按。长按不会自动喷。</p>'+
+    '<p class="muted-text guide-note">起步喷　GO 后 0.4 秒内踩油门。<br>漂移喷　漂移至少 0.32 秒，松开漂移键后 0.55 秒内踩油门。<br>落地喷　飞跃坡顶，着地后 0.5 秒内踩油门。</p>'+(mode==='item'?
     '<p class="muted-text guide-note">开车碰问号箱即可拾取道具，最多存两个，先捡先用。手机点「道具」使用。</p>'+
     [['banana','留在车后，让踩中的车打滑。'],['fly','锁定前一名车手，用水泡将其困住。'],['shield','短时间内抵挡一次攻击。'],['boost',selectedKart.itemBoost?'拾取后自动强化，喷射持续约四秒。':'立即加速，持续约三秒。']].map(([id,tip])=>'<div class="guide-item"><i class="gear-icon" data-item="'+id+'"></i><b>'+window.KartItems.itemName(id,selectedKart)+'</b><span>'+tip+'</span></div>').join(''):
     '<p class="muted-text guide-note">持续漂移可积攒氮气。集满一管获得一瓶，最多储存两瓶。</p>'));
@@ -190,8 +195,8 @@
     catch(error){await Promise.allSettled(tasks);throw error;}
   }
   async function loadWorld(){
-    await Promise.all([window.Race3D||script('vendor/three.min.js'),window.KartModels||script('assets/models.js?v=8'),window.KartPhysics||script('driving.js?v=16')]);
-    await Promise.all([window.KartWheels||script('kart-wheels.js?v=8'),window.KartFinish||script('kart-finish.js?v=8'),window.KartExhaust||script('kart-exhaust.js?v=9')]);
+    await Promise.all([window.Race3D||script('vendor/three.min.js'),window.KartModels||script('assets/models.js?v=8'),window.KartPhysics||script('driving.js?v=18')]);
+    await Promise.all([window.KartWheels||script('kart-wheels.js?v=8'),window.KartFinish||script('kart-finish.js?v=8'),window.KartExhaust||script('kart-exhaust.js?v=10')]);
     if(!window.KartView)await script('renderer.js?v=13');
     view=new window.KartView($('world'));await view.init();
   }
@@ -357,7 +362,7 @@
     const vel=Number($('speed').textContent);
     needle.style.transform='rotate('+(-90+Math.min(375,vel)*.72)+'deg)';
     digits.forEach((d,i)=>{d.style.backgroundPosition=(-22*Number($('speed').textContent[i]))+'px -170px';});
-    boostLamp.classList.toggle('active',race.boost>0);
+    boostLamp.classList.toggle('active',race.boost>0 || race.miniBoost>0);
     document.querySelector('.slot-primary').classList.toggle('full',race.bottles>=1);
     document.querySelector('.slot-reserve').classList.toggle('full',race.bottles>=2);
     $('lap').textContent=race.lap+' / '+(mode==='practice'?'∞':'2');$('timer').textContent=fmt(race.elapsed);

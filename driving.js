@@ -102,6 +102,8 @@
       const {length,segmentAt,pose}=this.course;
       this.mode=mode; this.elapsed=0; this.countdown=3; this.done=false; this.rank=1;
       this.runoutTime=0;
+      this.gasHeld=false;this.miniReady='';this.miniUntil=0;
+      this.airTime=0;this.verticalSpeed=0;
       this.finishDeadline=null;
       this.laps=[]; this.lapStart=0; this.lap=1; this.nextGate=length/4;
       this.speed=0; this.drift=0; this.driftTime=0; this.slide=0; this.charge=0;
@@ -119,6 +121,7 @@
     recover() {
       const point=this.course.pose(this.s); Object.assign(this,point);
       this.speed=0;this.travel=this.heading;this.lane=0;this.steer=0;this.slide=0;this.drift=0;this.driftTime=0;this.boost=0;this.miniBoost=0;this.turnBack=0;
+      this.miniReady='';this.airTime=0;this.verticalSpeed=0;
       if(this.gear)this.gear.lastLane=0;
       this.events.push('recovered');
     }
@@ -127,27 +130,42 @@
         this.bottles--;this.boost=2.8;this.events.push('boost');
       }
     }
+    readyMini(kind, seconds) {
+      this.miniReady=kind;
+      this.miniUntil=this.elapsed+seconds;
+    }
     update(dt, keys) {
       if(this.done)return;
+      const gas=keys.has('ArrowUp')||keys.has('KeyW'), brake=keys.has('ArrowDown')||keys.has('KeyS');
+      const pressed=gas && !this.gasHeld;
+      this.gasHeld=gas;
       if(this.countdown>0) {
         const before=Math.ceil(this.countdown);this.countdown=Math.max(0,this.countdown-dt);
         if(Math.ceil(this.countdown)!==before)this.events.push(this.countdown?'tick':'go');
+        if(!this.countdown)this.readyMini('起步喷',.4);
         return;
       }
       const {length}=this.course;
       // Include a crossing exactly at the deadline, never a later physics step.
       if(this.finishDeadline!==null)dt=Math.min(dt,this.remaining);
       this.elapsed+=dt;
-      const gas=keys.has('ArrowUp')||keys.has('KeyW'), brake=keys.has('ArrowDown')||keys.has('KeyS');
       const turn=Number(keys.has('ArrowLeft')||keys.has('KeyA'))-Number(keys.has('ArrowRight')||keys.has('KeyD'));
       const handbrake=keys.has('ShiftLeft')||keys.has('ShiftRight');
       const stunned=this.gear && this.gear.hitUntil>this.elapsed;
       this.crashDelay=Math.max(0,this.crashDelay-dt);
       this.boost=Math.max(0,this.boost-dt);this.miniBoost=Math.max(0,this.miniBoost-dt);
-      if(!stunned && handbrake && turn && this.speed>13 && !this.drift){this.drift=turn;this.driftTime=0;}
+      const canMini=!stunned && !brake && !this.boost;
+      if(this.elapsed>this.miniUntil || !canMini)this.miniReady='';
+      if(!this.airTime && !stunned && handbrake && turn && this.speed>13 && !this.drift){this.drift=turn;this.driftTime=0;}
       if(this.drift && (!handbrake || this.speed<8)){
-        if(this.driftTime>.32 && gas){this.miniBoost=.48;this.events.push('mini');}
+        if(!handbrake && this.speed>=8 && this.driftTime>=.32 && canMini)this.readyMini('漂移喷',.55);
         this.drift=0;this.driftTime=0;
+      }
+      if(this.drift)this.miniReady='';
+      if(pressed && this.miniReady){
+        this.miniBoost=this.miniReady==='起步喷' ? .8 : .48;
+        this.events.push('mini');
+        this.miniReady='';
       }
       this.driftTime+=this.drift?dt:0;
       this.steer=blend(this.steer,turn,turn?7:10,dt);
@@ -187,7 +205,9 @@
         this.charge+=(.16+Math.min(.75,Math.abs(slip))*.42)*clamp(this.speed/40,0,1.4)*dt;
         if(this.charge>=1){this.bottles++;this.charge=0;this.events.push('charged');}
       }
+      const previousY=this.y, previousGrade=this.grade;
       const surface=this.moveOnRoad(dt,this.speed*dt);
+      this.updateJump(dt,previousY,previousGrade,surface,canMini);
       this.turnBack=Math.cos(this.heading-surface.heading)<-.45 && this.speed>5?this.turnBack+dt:0;
       this.updateRivals(dt);
       if(this.items)this.items.update();
@@ -196,11 +216,31 @@
         if(gates%4===0){
           this.laps.push(this.elapsed-this.lapStart);this.lapStart=this.elapsed;
           if(this.mode!=='practice' && this.lap>=2){
-            this.done=true;this.boost=0;this.miniBoost=0;this.drift=0;
+            this.done=true;this.miniReady='';this.boost=0;this.miniBoost=0;this.drift=0;
             this.startFinishClock();break;
           }
           this.lap++;this.events.push('lap');
         }
+      }
+    }
+    updateJump(dt,previousY,previousGrade,surface,canMini) {
+      // Carry upward momentum over a crest. Ignore small seams and sideways crossings.
+      if(!this.airTime){
+        const forward=this.speed*Math.cos(this.travel-surface.heading);
+        if(surface.grade==null || forward<22 || previousGrade<-.04 || previousGrade-surface.grade<=.1 || this.crashDelay)return;
+        this.verticalSpeed=Math.min(10,previousGrade*forward);
+      }
+      const gravity=48;
+      const height=previousY+this.verticalSpeed*dt-.5*gravity*dt*dt;
+      if(height>surface.y){
+        this.airTime+=dt;
+        this.verticalSpeed-=gravity*dt;
+        this.y=height;
+        this.grade=this.verticalSpeed/Math.max(22,this.speed);
+        this.drift=0;this.driftTime=0;this.miniReady='';
+      }else{
+        if(this.airTime>=.16 && canMini && !this.crashDelay && this.speed>8)this.readyMini('落地喷',.5);
+        this.airTime=0;
       }
     }
     moveOnRoad(dt,distance) {
@@ -259,7 +299,7 @@
         if(!graze && !this.done && this.crashDelay<=0 && impact>3){
           this.speed*=soft ? Math.max(.72,1-impact*.008) : Math.max(.48,1-impact*.018);
           this.crashDelay=soft ? .8 : .45;
-          this.events.push('crash');this.drift=0;
+          this.miniReady='';this.events.push('crash');this.drift=0;
         }
         this.travel+=angle(tangent-this.travel)*(1-Math.exp(-(graze?18:12)*dt));
         if(!graze)this.heading+=angle(tangent-this.heading)*(1-Math.exp(-4*dt));
@@ -319,7 +359,7 @@
         if(this.done)continue;
         const gap=loop(r.distance-this.s+length/2,length)-length/2;
         if(Math.abs(gap)<3.5 && Math.abs(this.lane-r.lane)<2.6 && this.crashDelay<=0){
-          this.speed*=.86;this.crashDelay=.65;this.events.push('crash');
+          this.speed*=.86;this.crashDelay=.65;this.miniReady='';this.events.push('crash');
           const nudge=this.lane>=r.lane?.8:-.8;
           this.x-=Math.cos(p.heading)*nudge;this.z+=Math.sin(p.heading)*nudge;
         }

@@ -1,4 +1,4 @@
-/* A small local volume per exhaust bore, rendered together in one draw per kart. */
+/* Instanced jet volumes, sparks and road lighting shared across the exhaust ports. */
 (() => {
   'use strict';
   const {T}=window.Race3D;
@@ -31,7 +31,7 @@
     }`;
   const fragmentShader=`
     uniform float flowPhase;
-    uniform float power;
+    uniform float power, nitro, pulse;
     uniform float bend;
     uniform float movement;
     varying vec3 surface;
@@ -66,25 +66,30 @@
         vec2 xy=p.xy-axis;
         float r2=dot(xy,xy);
         float ripple=eddy.x*eddy.y;
-        float width=.235+.93*z*(1.-z)+.036*z;
+        float width=.215+1.26*z*(1.-z)+.03*z;
+        width*=1.+pulse*.19;
         width*=1.+(.05+.23*z)*ripple*movement;
-        float jacket=exp(-2.4*r2/(width*width));
-        float end=1.-smoothstep(.46,1.,z+.051*ripple*movement);
-        float sheath=jacket*end*(.60+.18*ripple*movement);
+        float radial=r2/(width*width);
+        float jacket=.45*exp(-2.4*radial)+.55*(1.-smoothstep(.18,.52,radial));
+        float end=1.-smoothstep(.58,.98,z+.065*ripple*movement);
+        float sheath=jacket*end*(.95+.28*ripple*movement);
         // The hot narrow core breaks down before the translucent outer stream.
         float diamond=.5+.5*cos(z*34.-shockPhase);
-        float coreWidth=(.20+.095*diamond)*(1.-.57*z);
-        float core=exp(-2.45*r2/(coreWidth*coreWidth))*(1.-smoothstep(.28,.79,z));
+        float coreWidth=(.19+.16*diamond+.15*sin(z*3.14))*(1.-.65*z);
+        float core=exp(-2.45*r2/(coreWidth*coreWidth))*(1.-smoothstep(.4,.9,z));
         vec2 wispOffset=eddy.yx*.29*z;
         vec2 strand=xy-wispOffset;
         float wisp=exp(-dot(strand,strand)*68.)*z*(1.-z)*end*.95;
         float hot=core*(2.9-z);
         float density=hot+sheath+wisp;
-        vec3 corona=mix(vec3(.028,.24,1.),vec3(.14,.16,.78),z);
-        vec3 coreColor=mix(vec3(1.,.93,.76),vec3(.22,.70,1.),smoothstep(.09,.62,z));
-        vec3 tint=(hot*coreColor+sheath*corona+wisp*vec3(.16,.54,1.))/max(.001,density);
-        float opacity=1.-exp(-density*depth*(1.2+power*.55)*streamData.y);
-        light+=(1.-alpha)*opacity*tint;
+        vec3 corona=mix(vec3(1.,.16,.006),vec3(.006,.25,1.),nitro);
+        vec3 inner=mix(vec3(1.,.77,.09),vec3(.035,.92,1.),nitro);
+        vec3 coreColor=mix(vec3(1.),inner,smoothstep(.15,.72,z));
+        vec3 tint=(hot*coreColor+sheath*corona+wisp*inner)/max(.001,density);
+        float opacity=1.-exp(-density*depth*(1.75+power+.7*pulse)*streamData.y);
+        // Emissive filament remains visible through the cooler outer plume.
+        float filament=exp(-32.*r2/(1.05-z))*end;
+        light+=(1.-alpha)*opacity*tint+opacity*filament*inner*.54;
         alpha+=(1.-alpha)*opacity;
         p+=stepRay;
       }
@@ -112,8 +117,8 @@
       }
       ctx.fillStyle=fade;ctx.fillRect(0,0,64,64);
       spillGeometry=new T.PlaneGeometry(2,2).rotateX(-Math.PI/2);
-      spillPaint=new T.MeshBasicMaterial({map:new T.CanvasTexture(canvas),color:0x76b9ff,
-        transparent:true,blending:T.AdditiveBlending,opacity:.095,depthWrite:false});
+      spillPaint=new T.MeshBasicMaterial({map:new T.CanvasTexture(canvas),color:0xffffff,
+        transparent:true,blending:T.AdditiveBlending,opacity:.32,depthWrite:false});
     }
     const spill=new T.InstancedMesh(spillGeometry,spillPaint,8);
     spill.setColorAt(0,tint.setRGB(1,1,1));spill.count=0;
@@ -123,6 +128,64 @@
     spill.renderOrder=1;return spill;
   }
 
+  // One batch for the throat glow and all the sparks, sharing the jet transforms.
+  function jetFlashes(jets){
+    const geo=new T.BufferGeometry(),vertices=[];
+    for(let i=0;i<=16;i++){
+      for(const [x,y] of [[-1,0],[1,0],[1,1],[-1,0],[1,1],[-1,1]])vertices.push(x,y,i);
+    }
+    geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+    geo.setAttribute('stream',jets.geometry.attributes.stream);
+    const material=new T.ShaderMaterial({
+      uniforms:jets.material.uniforms,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+      side:T.DoubleSide,forceSinglePass:true,
+      vertexShader:`
+        uniform float flowPhase, pulse, movement, bend, nitro;
+        attribute vec2 stream;
+        varying vec2 uvJet;
+        varying vec4 glow;
+        void main(){
+          mat4 mv=modelViewMatrix*instanceMatrix;
+          float i=position.z;
+          float seed=stream.x+i*2.4;
+          float age=fract(flowPhase*(.17+.053*sin(seed))+i*.618);
+          vec2 axis=vec2(cos(seed),sin(seed));
+          vec3 eye;
+          float strength=stream.y;
+          uvJet=vec2(position.x,position.y*2.-1.);
+          if(i==0.){
+            eye=(mv*vec4(0.,0.,.035,1.)).xyz;
+            eye.xy+=uvJet*(.54+.32*pulse)*strength;
+            strength*=1.15;
+          }else{
+            float t=.16+age*(.94+.24*cos(seed*7.));
+            float z=t+position.y*(.07+.085*age+.046*sin(seed*4.));
+            vec2 spread=axis*(.36+z*(.8+.43*sin(seed*3.)))*(1.+pulse*.6);
+            spread+=vec2(bend,.13)*z*z;
+            eye=(mv*vec4(spread,z,1.)).xyz;
+            vec3 along=mv[2].xyz;
+            vec2 side=normalize(vec2(-along.y,along.x)+vec2(.00001));
+            eye.xy+=side*position.x*(.027+.015*pulse);
+            strength*=sin(age*3.14159)*movement;
+          }
+          glow=vec4(mix(vec3(1.,.58,.12),vec3(.18,.75,1.),nitro),strength);
+          gl_Position=projectionMatrix*vec4(eye,1.);
+        }`,
+      fragmentShader:`
+        varying vec2 uvJet;
+        varying vec4 glow;
+        void main(){
+          float d=dot(uvJet,uvJet);
+          gl_FragColor=vec4(glow.rgb,glow.a*max(0.,1.-d)*exp(-2.3*d));
+        }`
+    });
+    const flashes=new T.InstancedMesh(geo,material,8);
+    flashes.instanceMatrix=jets.instanceMatrix;
+    flashes.boundingSphere=jets.boundingSphere;
+    flashes.renderOrder=3;
+    return flashes;
+  }
+
   class KartExhaust extends T.InstancedMesh {
     constructor(seed){
       const geometry=new T.BoxGeometry(2,2,1).translate(0,0,.5);
@@ -130,17 +193,20 @@
       geometry.setAttribute('stream',data);
       const material=new T.ShaderMaterial({
         vertexShader,fragmentShader,transparent:true,depthWrite:false,
-        uniforms:{flowPhase:{value:0},power:{value:0},bend:{value:0},movement:{value:1}}
+        uniforms:{pulse:{value:0},nitro:{value:0},flowPhase:{value:0},power:{value:0},bend:{value:0},movement:{value:1}}
       });
       super(geometry,material,8);
       this.instanceMatrix.setUsage(T.DynamicDrawUsage);
       this.seed=seed*2.79;
-      this.boundingSphere=new T.Sphere(new T.Vector3(0,.55,-1.65),2.5);
+      this.boundingSphere=new T.Sphere(new T.Vector3(0,.55,-2.5),4);
       this.renderOrder=2;
+      this.flashes=jetFlashes(this);
+      this.add(this.flashes);
       this.spill=roadLight();
       this.reset();
     }
     reset(){
+      this.target=0;this.pulse=0;
       this.visible=false;this.count=0;this.power=0;this.bend=0;this.clock=0;this.flow=0;this.heading=null;
       this.spill.visible=false;this.spill.count=0;
     }
@@ -186,7 +252,13 @@
     update(actor,dt,target,speed,heading,slip){
       const yaw=this.heading===null||!dt?0:angle(heading-this.heading)/dt;
       this.heading=heading;
-      this.power+=(target-this.power)*(-Math.expm1(-dt*(target>this.power?21:16)));
+      const u=this.material.uniforms;
+      if(target>this.target)this.pulse=quietMotion.matches ? 0 : 1;
+      else this.pulse*=Math.exp(-dt*8);
+      this.target=target;
+      if(target)u.nitro.value=target>.75 ? 1 : 0;
+      u.pulse.value=this.pulse;
+      this.power+=(target-this.power)*(-Math.expm1(-dt*(target>this.power?42:18)));
       if(this.power<.012 && !target){
         this.power=0;this.visible=false;this.count=0;
         this.spill.visible=false;this.spill.count=0;return;
@@ -195,12 +267,12 @@
       this.bend+=(-clamp(yaw*.20+slip*1.1,-.55,.55)-this.bend)*(-Math.expm1(-dt*9));
       this.clock+=dt;
       this.flow+=dt*(8.+this.power*3.)*(quietMotion.matches ? .45 : 1);
-      const u=this.material.uniforms;
       u.flowPhase.value=this.flow;
       u.power.value=this.power;u.bend.value=this.bend;u.movement.value=move;
       const motion=actor.bodyAnimation;
       const deployment=motion?T.MathUtils.smoothstep(motion.time/motion.duration,.30,.82):0;
-      const length=(.12+this.power*(.92+.52*clamp(Math.abs(speed)/76,0,1)));
+      const intensity=Math.sqrt(this.power);
+      const length=intensity*(1.93+.67*clamp(Math.abs(speed)/76,0,1)+this.pulse*.87);
       this.count=0;this.spill.count=0;
       actor.model.updateMatrix();
       roadFacing.setFromAxisAngle(vertical,actor.model.rotation.y);
@@ -209,10 +281,10 @@
         const port=this.ports[i],weight=port.hot?deployment:1-deployment;
         if(weight<.012)continue;
         const seed=this.seed+i*2.39;
-        const gain=weight*this.power;
-        const reach=length*(.20+.80*weight)*(port.auxiliary ? .58 : 1)*
+        const gain=weight*intensity*(port.hot && port.tilt>.2 ? .68 : 1);
+        const reach=length*(port.hot ? .84 : 1)*(.20+.80*weight)*(port.auxiliary ? .58 : 1)*
           (1.+move*(.024*Math.sin(this.clock*8.+seed)+.016*Math.sin(this.clock*12.3+seed)));
-        const aperture=(.67+.33*this.power)*(.72+.28*weight);
+        const aperture=(1.34+.44*intensity+.24*this.pulse)*(.72+.28*weight)*Math.min(1,.066/port.width);
         dimensions.set(port.width*aperture/.235,port.height*aperture/.235,reach);
         transform.compose(port.origin,port.orientation,dimensions);
         this.setMatrixAt(this.count,transform);data.setXY(this.count,seed,gain);
@@ -223,11 +295,12 @@
         source.y=.105;
         dimensions.set(.68+height*.48,1,.62+reach*.83+height*.33);
         transform.compose(source,roadFacing,dimensions);
-        const strength=gain/(1.+height*height*1.4);
+        const strength=gain*(1.+this.pulse)/(1.+height*height*1.4);
         this.spill.setMatrixAt(this.spill.count,transform);
-        this.spill.setColorAt(this.spill.count,tint.setRGB(strength,strength,strength));
+        this.spill.setColorAt(this.spill.count,tint.setHex(u.nitro.value ? 0x279aff : 0xff861e).multiplyScalar(strength));
         this.spill.count++;
       }
+      this.flashes.count=this.count;
       this.visible=this.count>0;
       this.spill.visible=this.spill.count>0;
       this.spill.instanceMatrix.needsUpdate=true;this.spill.instanceColor.needsUpdate=true;

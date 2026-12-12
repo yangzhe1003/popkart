@@ -82,3 +82,68 @@ test('glacier: two laps across five lines with each kart', () => {
     assert.ok(race.done,car.name+' lane '+lane);
   }
 });
+
+const gas = new Set(['ArrowUp']);
+const released = new Set();
+function checkManualMini(race, kind) {
+  assert.equal(race.miniReady,kind);
+  assert.equal(race.miniBoost,0);
+  race.update(dt,gas);
+  assert.equal(race.miniBoost,0,'holding gas must not fire');
+  race.update(dt,released);
+  race.update(dt,new Set(['KeyW']));
+  assert.equal(race.miniReady,'');
+  assert.ok(race.miniBoost>0);
+  race.update(dt,released);
+  race.update(dt,gas);
+  assert.equal(race.events.filter(e=>e==='mini').length,1);
+}
+
+test('start requires a fresh press after GO', () => {
+  const race = new Race('time',asphalt,cars[0]);
+  while(race.countdown)race.update(dt,gas);
+  checkManualMini(race,'起步喷');
+  const late = new Race('time',asphalt,cars[0]);
+  while(late.elapsed<.41)late.update(dt,released);
+  late.update(dt,gas);
+  assert.equal(late.miniBoost,0);
+});
+
+function finishDrift(steps) {
+  const race = flat(asphalt,cars[0]);
+  race.speed=40;
+  const keys = new Set(['ArrowUp','ShiftLeft','KeyA']);
+  for(let i=0;i<steps;i++)race.update(dt,keys);
+  race.update(dt,gas);
+  return race;
+}
+test('drift release only arms a single manual boost', () => {
+  checkManualMini(finishDrift(36),'漂移喷');
+  assert.equal(finishDrift(12).miniReady,'');
+  const expired=finishDrift(36);
+  for(let i=0;i<52;i++)expired.update(dt,released);
+  expired.update(dt,gas);
+  assert.equal(expired.miniBoost,0);
+  const reset=finishDrift(36);
+  reset.recover();
+  assert.equal(reset.miniReady,'');
+});
+
+test('a village crest lifts the kart and only arms a boost on touchdown', () => {
+  const race = new Race('time',asphalt,cars[0]);
+  race.countdown=0;
+  const s=race.course.road[332].s-5;
+  Object.assign(race,race.course.pose(s),{s,index:331,speed:55});
+  race.travel=race.heading;
+  let airborne=false;
+  for(let i=0;i<180;i++){
+    race.update(dt,gas);
+    if(race.airTime){
+      airborne=true;
+      assert.ok(race.y>race.course.pose(race.s).y-1e-6);
+      assert.equal(race.miniReady,'');
+    }else if(airborne)break;
+  }
+  assert.ok(airborne);
+  checkManualMini(race,'落地喷');
+});
