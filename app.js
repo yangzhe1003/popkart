@@ -38,8 +38,7 @@
   const lobbySong={id:'title_original',title:'跑跑卡丁车',trim:.596};
   const countdownSong={id:'game_end',title:'完赛倒计时',trim:.708,loop:false};
   const resultSong={id:'game_result',title:'比赛结果',trim:.589,loop:false};
-  const finishWaitSeconds=10;
-  let finishSheet='',finishRemaining=null;
+  let finishSheet='';
   let observedContext=null;
   function refreshKeys(){keys.clear();for(const k of keyboard)keys.add(k);for(const k of touch.values())keys.add(k);}
   function clearKeys(){keyboard.clear();touch.clear();keys.clear();document.querySelectorAll('.pushed').forEach(b=>b.classList.remove('pushed'));}
@@ -97,6 +96,7 @@
   document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{selectMode(b.dataset.mode);});
   let mapPoint,mapPath;
   function selectTrack(track){
+    $('track-kicker').textContent=track.kicker+' · '+track.surface.name;
     selectedTrack=track;saveLocal('track',track.id);
     const xs=track.rows.map(row=>row[0]),zs=track.rows.map(row=>row[2]);
     const minX=Math.min(...xs),minZ=Math.min(...zs),maxX=Math.max(...xs),maxZ=Math.max(...zs);
@@ -190,9 +190,9 @@
     catch(error){await Promise.allSettled(tasks);throw error;}
   }
   async function loadWorld(){
-    await Promise.all([window.Race3D||script('vendor/three.min.js'),window.KartModels||script('assets/models.js?v=8'),window.KartPhysics||script('driving.js?v=12')]);
+    await Promise.all([window.Race3D||script('vendor/three.min.js'),window.KartModels||script('assets/models.js?v=8'),window.KartPhysics||script('driving.js?v=16')]);
     await Promise.all([window.KartWheels||script('kart-wheels.js?v=8'),window.KartFinish||script('kart-finish.js?v=8'),window.KartExhaust||script('kart-exhaust.js?v=9')]);
-    if(!window.KartView)await script('renderer.js?v=12');
+    if(!window.KartView)await script('renderer.js?v=13');
     view=new window.KartView($('world'));await view.init();
   }
   async function loadTrack(track){
@@ -382,14 +382,15 @@
       if(race.done)race.coastAfterFinish(step);
       else race.update(step,keys);
       view.updateCamera(race,step,false);
+      if(!race.done && race.remaining===0)break;
       left-=step;
     }
     events();view.draw(race,dt);lastHud+=dt;
     if(race.done && state==='racing')finish();
-    if(lastHud>.032 || (race.done && race.speed===0 && finishRemaining===null)){
-      updateHUD();if(!muted && finishRemaining===null)audio.raceSound(race);lastHud=0;
+    if(lastHud>.032){
+      updateHUD();if(!muted)audio.raceSound(race);lastHud=0;
     }
-    if(state==='runout')updateFinishWait(frameTime);
+    if(race.done || race.finishDeadline!==null)updateFinishWait();
     if(onTrack())raf=requestAnimationFrame(frame);
   }
   function pause(){
@@ -413,7 +414,7 @@
     syncMenuMusic();soundIcon();
   }
   function clearFinishCall(){
-    finishRemaining=null;finishSheet='';
+    finishSheet='';
     $('finish-call').hidden=true;$('finish-wait').hidden=true;
     $('race-screen').classList.remove('running-out','has-finished');
   }
@@ -430,25 +431,35 @@
     finishSheet=window.KartFinishView.render({race,kart:race.kart,best,formatTime:fmt,modeName:modes[mode]});
     $('race-screen').classList.add('running-out');
     $('finish-call').hidden=false;
+    beep(784,.26);beep(1175,.46,.045);
     updateHUD();
   }
-  function updateFinishWait(frameTime){
-    if(race.runoutTime>=.92)$('finish-call').hidden=true;
-    if(race.speed!==0)return;
-    if(finishRemaining===null){
-      finishRemaining=finishWaitSeconds;
-      $('finish-call').hidden=true;$('finish-wait').hidden=false;
-      quiet();audio.music.selectSong(countdownSong,script);
+  function updateFinishWait(){
+    const wait=$('finish-wait');
+    if(race.remaining>0 && race.finishDeadline!==null && wait.hidden){
+      wait.hidden=false;
+      audio.music.selectSong(countdownSong,script);
       if(!muted)audio.music.play();
-    }else{
-      finishRemaining=Math.max(0,finishRemaining-frameTime);
     }
-    const seconds=String(Math.ceil(finishRemaining)),counter=$('finish-count');
-    if(counter.textContent!==seconds)counter.textContent=seconds;
-    if(finishRemaining===0)showResult();
+    if(!wait.hidden){
+      const seconds=String(Math.ceil(race.remaining));
+      if($('finish-count').textContent!==seconds)$('finish-count').textContent=seconds;
+      $('show-result').hidden=!race.done || race.runoutTime<1;
+    }
+    if(!race.done){
+      if(race.remaining===0){
+        finishSheet=window.KartFinishView.render({race,kart:race.kart,best:false,formatTime:fmt,modeName:modes[mode]});
+        showResult();
+      }
+      return;
+    }
+    if(race.runoutTime>=1)$('finish-call').hidden=true;
+    // Keep a brief finish shot even for the last driver across the line.
+    if(race.remaining===0)wait.hidden=true;
+    if(race.runoutTime>=2.8 && (race.remaining===0 || race.rivals.every(r=>r.finish)))showResult();
   }
   function showResult(){
-    if(state!=='runout'||finishRemaining===null)return;
+    if(!finishSheet || !onTrack())return;
     state='finished';cancelAnimationFrame(raf);quiet();
     $('finish-wait').hidden=true;$('race-screen').classList.add('has-finished');
     audio.music.selectSong(resultSong,script);syncMenuMusic();
@@ -487,7 +498,7 @@
   });
   window.KartTrackPicker.init(tracks,selectedTrack.id,selectTrack);
   $('current-kart').textContent=selectedKart.name;
-  const garage=window.KartPicker.mount({cars,selected:selectedKart.id,onSelect:car=>{
+  const garage=window.KartPicker.mount({cars,getTrack:()=>selectedTrack,selected:selectedKart.id,onSelect:car=>{
     selectedKart=car;saveLocal('kart',car.id);$('current-kart').textContent=car.name;
   }});
   const driverPicker=window.KartDriverPicker.mount({drivers,selected:selectedDriver.id,onSelect:driver=>{

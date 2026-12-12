@@ -15,10 +15,12 @@
 
   function render({race, kart, best, formatTime, modeName}) {
     const ranked = race.rivals.length > 0;
-    const medal = ranked ? ['gold', 'silver', 'bronze'][race.rank - 1] || 'finish' : 'clock';
+    const medal = !race.done ? 'finish' : ranked ? ['gold', 'silver', 'bronze'][race.rank - 1] || 'finish' : 'clock';
     const fastest = Math.min(...race.laps);
     const bestMark = best ? '<span class="finish-record"><svg aria-hidden="true"><use href="#i-cup"/></svg>个人最佳</span>' : '';
-    const result = ranked
+    const result = !race.done
+      ? '<div class="finish-clock"><strong>未完成</strong><span>已超过完赛时限</span></div>'
+      : ranked
       ? `<div class="finish-placement"><span>第</span><strong>${race.rank}</strong><span>名</span><small> / ${race.rivals.length + 1} 人</small></div>`
       : `<div class="finish-clock"><span>完赛用时${bestMark}</span><strong>${formatTime(race.elapsed)}</strong></div>`;
     const splits = race.laps.map((lap, i) => {
@@ -40,7 +42,7 @@
         </div>
       </section>
       <div class="finish-ledger">
-        <div class="finish-main-time"><div>${ranked ? '完赛用时' : '最快单圈'}${ranked ? bestMark : ''}</div><strong>${formatTime(ranked ? race.elapsed : fastest)}</strong></div>
+        <div class="finish-main-time"><div>${!race.done ? '已完成圈数' : ranked ? '完赛用时' : '最快单圈'}${ranked ? bestMark : ''}</div><strong>${race.done ? formatTime(ranked ? race.elapsed : fastest) : race.laps.length + ' / 2'}</strong></div>
         <dl class="finish-splits">${splits}</dl>
       </div>
     </div>`;

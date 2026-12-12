@@ -258,6 +258,18 @@
         this.overheadMarker.rotation.y=r.heading;
         return;
       }
+      if(r.done && !this.reduceMotion && r.runoutTime>=.24){
+        // Cut to a low tracking shot on the inside of the road, then ease toward the nose.
+        const progress=clamp((r.runoutTime-.24)/2.5,0,1);
+        const ease=1-(1-progress)**3;
+        const yaw=r.heading+this.finishSide*(1.04-.65*ease);
+        const radius=(9.6-3.4*ease)*Math.max(1,.74/this.chase.aspect);
+        const height=2.7+.65*ease+Math.cos(yaw-r.heading)*radius*r.grade;
+        this.chase.position.set(r.x+Math.sin(yaw)*radius,r.y+height,r.z+Math.cos(yaw)*radius);
+        this.chase.lookAt(r.x,r.y+1.55,r.z);
+        return;
+      }
+      if(!r.done)this.finishSide=r.lane<0?-1:1;
       if(snap){
         this.cameraYaw=r.heading;
         this.cameraRate=0;
@@ -279,6 +291,7 @@
       this.chase.rotation.set(-.245,this.cameraYaw+Math.PI,0,'YXZ');
     }
     reset(race){
+      this.reduceMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
       this.frameCount=0;this.frameSeconds=0;this.fastSeconds=0;this.markIndex=0;this.markCount=0;this.previousMarks=null;
       this.skidGeo.setDrawRange(0,0);
       if(race.items && !this.itemView)this.itemView=new window.KartItemView(this.scene);

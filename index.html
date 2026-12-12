@@ -6,13 +6,14 @@
   <meta name="theme-color" content="#101621">
   <title>跑跑卡丁车 · 竞速大厅</title>
   <link rel="icon" href="assets/dao-avatar.webp">
-  <link rel="stylesheet" href="style.css?v=12">
+  <link rel="stylesheet" href="style.css?v=14">
   <script defer src="assets/route.js"></script>
   <script defer src="assets/track-routes.js"></script>
-  <script defer src="tracks.js?v=10"></script>
+  <script defer src="assets/glacier-boundary.js"></script>
+  <script defer src="tracks.js?v=13"></script>
   <script defer src="track-picker.js"></script>
-  <script defer src="karts.js?v=8"></script>
-  <script defer src="kart-picker.js"></script>
+  <script defer src="karts.js?v=9"></script>
+  <script defer src="kart-picker.js?v=2"></script>
   <script defer src="drivers.js"></script>
   <script defer src="driver-picker.js"></script>
   <script defer src="assets/audio/samples.js?v=2"></script>
@@ -20,8 +21,8 @@
   <script defer src="audio.js?v=11"></script>
   <script defer src="item-race.js?v=12"></script>
   <link rel="stylesheet" href="finish-view.css?v=11">
-  <script defer src="finish-view.js?v=11"></script>
-  <script defer src="app.js?v=12"></script>
+  <script defer src="finish-view.js?v=12"></script>
+  <script defer src="app.js?v=16"></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -92,7 +93,7 @@
     <div class="corner-map"><svg id="race-map" viewBox="0 0 104 110" role="img" aria-label="赛道小地图"></svg></div>
     <div id="finish-call" role="status" aria-label="已冲过终点" hidden><span class="finish-stripe"><b>FINISH!</b></span></div>
     <div id="finish-wait" hidden>
-      <div class="finish-countdown" role="timer" aria-label="距比赛结算的秒数"><span>结算倒计时</span><strong id="finish-count">10</strong></div>
+      <div class="finish-countdown" role="timer" aria-label="剩余完赛秒数"><span>完赛倒计时</span><strong id="finish-count">10</strong></div>
       <button type="button" id="show-result">查看成绩</button>
     </div>
     <div class="center-call" id="call" role="status"></div>
@@ -115,7 +116,10 @@
     <div class="garage-layout">
       <section class="garage-showcase" aria-labelledby="garage-car-name">
         <div class="garage-stage"><img alt="" id="garage-preview"></div>
-        <div class="garage-details" aria-live="polite"><div class="garage-meta"><small id="garage-series"></small><span title="平地常规油门极速">极速 <b id="garage-speed"></b></span></div><h3 id="garage-car-name"></h3><p id="garage-trait"></p></div>
+        <div class="garage-details" aria-live="polite"><div class="garage-meta"><small id="garage-series"></small><span title="平地常规油门极速">极速 <b id="garage-speed"></b></span></div><h3 id="garage-car-name"></h3><p id="garage-trait"></p>
+          <div class="garage-surface"><b id="garage-surface"></b><span id="garage-tip"></span></div>
+          <dl id="garage-stats"></dl>
+        </div>
       </section>
       <div class="garage-browser">
         <div id="garage-list" role="radiogroup" aria-label="选择赛车"></div>

@@ -295,7 +295,7 @@ dialog{width:min(450px,calc(100vw - 32px));max-height:88svh;border:1px solid #47
 #race-screen.running-out > :is(.touch-pad,.nitro-hud,.nitro-slots,#item-tray,#call),
 #race-screen.has-finished > :not(#world){visibility:hidden}
 #finish-call,#finish-wait{position:absolute;z-index:5;top:21%;left:50%;transform:translateX(-50%);display:grid;justify-items:center}
-#finish-call{pointer-events:none}
+#finish-call{pointer-events:none;top:7%}
 #finish-wait{gap:5px}
 .finish-countdown{display:flex;align-items:center;gap:12px;white-space:nowrap;padding:4px 13px;
   background:#101d33ec;border-block:2px solid #ffd948;box-shadow:0 3px 0 #0a172b99}
@@ -315,3 +315,29 @@ dialog{width:min(450px,calc(100vw - 32px));max-height:88svh;border:1px solid #47
   color:#ffe26d;letter-spacing:-.04em;text-shadow:0 3px #a26a21,2px 5px #071425;transform:skewX(8deg)}
 @keyframes finish-flag-in{from{clip-path:inset(0 100% 0 0);opacity:0}to{clip-path:inset(0);opacity:1}}
 @media(prefers-reduced-motion:reduce){.finish-stripe{animation:none}}
+
+/* Keep the shared clock clear of the driver's finish banner. */
+.running-out #finish-wait{top:auto;bottom:4%;display:flex;align-items:center;gap:10px}
+.running-out :is(.tacho,.corner-map,.race-title){opacity:0;transition:opacity .35s}
+.running-out .race-edge::after{content:"";position:absolute;inset:0;opacity:0;
+  background:radial-gradient(ellipse,transparent 15%,#fff9 85%),repeating-conic-gradient(from 4deg,#fff9 0 .35deg,transparent .55deg 8deg);
+  mask-image:radial-gradient(ellipse,transparent 27%,black 74%);animation:line-burst .58s ease-out}
+@keyframes line-burst{0%{opacity:0;transform:scale(.8)}40%{opacity:1}100%{opacity:0;transform:scale(1.45)}}
+@media(max-height:520px),(max-width:620px){
+  .running-out #finish-wait{bottom:3%}
+  .running-out #finish-call{top:5%}
+  .running-out .left-hud{visibility:hidden}
+  .finish-countdown{gap:4px;padding:3px 7px}
+  .finish-countdown strong{font-size:24px}
+}
+@media(prefers-reduced-motion:reduce){.running-out .race-edge::after{animation:none}}
+
+.garage-surface{display:flex;align-items:baseline;gap:8px;margin:10px 0 7px;padding-top:9px;border-top:1px solid #ffffff20;color:#c1cee0;font-size:12px}
+.garage-surface b{flex:none;color:#85dbff}
+#garage-stats{display:grid;grid-template-columns:1fr 1fr;gap:5px 18px;margin:0;font-size:12px;color:#becde0}
+#garage-stats div{display:flex;align-items:baseline;justify-content:space-between;gap:4px}
+#garage-stats dd{margin:0;color:#fff;font-weight:750;font-variant-numeric:tabular-nums;white-space:nowrap}
+@media(max-width:480px),(max-height:530px){
+  #garage-stats,.garage-surface{font-size:11px;gap:3px 10px}
+  .garage-surface{margin:5px 0;padding-top:5px}
+}

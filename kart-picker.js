@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  function mount({cars, selected, onSelect}) {
+  function mount({cars, getTrack, selected, onSelect}) {
     const dialog = document.getElementById('garage-dialog');
     const list = document.getElementById('garage-list');
     const trigger = document.getElementById('garage');
@@ -35,7 +35,30 @@
       const car = cars[index];
       preview.src = car.preview;
       series.textContent = car.series;
-      speed.textContent = Math.round((car.tuning?.topSpeed ?? 1) * 57 * 3.6) + ' km/h';
+      const track = getTrack();
+      const tuning = window.KartGarage.performanceOn(car, track);
+      speed.textContent = Math.round(tuning.topSpeed * 57 * 3.6) + ' km/h';
+      document.getElementById('garage-surface').textContent = track.surface.name;
+      document.getElementById('garage-tip').textContent = track.surface.tip;
+      const percent = value => Math.round(value * 100) + '%';
+      const stats = [
+        ['抓地力', percent(tuning.grip), '以棉花糖 C1 在平整柏油上的抓地力为 100%'],
+        ['起步加速度', (24 * tuning.acceleration).toFixed(1) + ' m/s²', '当前路面平地起步，不含氮气'],
+        ['漂移角上限', tuning.driftAngle.toFixed(1) + '°', '漂移时车头与行进方向的最大夹角'],
+        ['转向灵敏度', percent(tuning.steering), '以棉花糖 C1 为 100%'],
+        ['漂移损耗', percent(tuning.driftDrag), '相同速度和角度下的损耗系数，越低越好'],
+        ['氮气推力', percent(tuning.boost), '以棉花糖 C1 为 100%']
+      ];
+      document.getElementById('garage-stats').replaceChildren(...stats.map(([label, value, tip]) => {
+        const entry = document.createElement('div');
+        const term = document.createElement('dt');
+        const number = document.createElement('dd');
+        entry.title = tip;
+        term.textContent = label;
+        number.textContent = value;
+        entry.append(term, number);
+        return entry;
+      }));
       name.textContent = car.name;
       trait.textContent = car.trait;
       equip.textContent = browsing === equipped ? '返回大厅' : '使用这辆车';

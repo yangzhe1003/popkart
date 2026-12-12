@@ -14,6 +14,41 @@
     car.speed = Math.sign(before) * Math.max(0, speed - deceleration * dt);
     return (before + car.speed) * .5 * Math.min(dt, speed / deceleration);
   }
+  // Bucket the shoreline by Z so each physics step tests only nearby edges.
+  function shoreline(rings){
+    const bands=new Map(),edges=[];
+    for(const ring of rings){
+      let [x,z]=ring[ring.length-1];
+      for(const [u,v] of ring){
+        const dx=u-x,dz=v-z;
+        const edge={x,z,v,dx,dz,len2:dx*dx+dz*dz};
+        edges.push(edge);
+        for(let i=Math.floor(Math.min(z,v)/16);i<=Math.floor(Math.max(z,v)/16);i++){
+          if(!bands.has(i))bands.set(i,[]);
+          bands.get(i).push(edge);
+        }
+        x=u;z=v;
+      }
+    }
+    return (x,z)=>{
+      let inside=false;
+      for(const e of bands.get(Math.floor(z/16))||[]){
+        if((e.z>z)!==(e.v>z) && x<e.x+(z-e.z)*e.dx/e.dz)inside=!inside;
+      }
+      if(inside)return null;
+      let nearest=null,min=Infinity;
+      for(const e of edges){
+        const f=clamp(((x-e.x)*e.dx+(z-e.z)*e.dz)/e.len2,0,1);
+        const dx=e.x+f*e.dx-x,dz=e.z+f*e.dz-z;
+        const d=dx*dx+dz*dz;
+        if(d<min){
+          min=d;
+          nearest={dx,dz};
+        }
+      }
+      return nearest;
+    };
+  }
   function makeCourse(rows) {
     const road = rows.map(([x, y, z, left, right], i) => {
       const next = rows[(i + 1) % rows.length];
@@ -60,13 +95,14 @@
   class Race {
     constructor(mode, track=window.KartTracks?.[0], kart) {
       this.track=track;
+      if(track?.basin?.rings)this.shoreline=shoreline(track.basin.rings);
       this.kart=kart;
-      const {acceleration=1,steering=1,driftDrag=1,boost=1,topSpeed=1}=kart?.tuning ?? kart ?? {};
-      this.tuning={acceleration,steering,driftDrag,boost,topSpeed};
+      this.tuning=window.KartGarage.performanceOn(kart,track);
       this.course=track && track.rows!==window.KartRoute ? makeCourse(track.rows) : village;
       const {length,segmentAt,pose}=this.course;
       this.mode=mode; this.elapsed=0; this.countdown=3; this.done=false; this.rank=1;
       this.runoutTime=0;
+      this.finishDeadline=null;
       this.laps=[]; this.lapStart=0; this.lap=1; this.nextGate=length/4;
       this.speed=0; this.drift=0; this.driftTime=0; this.slide=0; this.charge=0;
       this.bottles=0; this.boost=0; this.miniBoost=0; this.steer=0; this.crashDelay=0;
@@ -99,6 +135,8 @@
         return;
       }
       const {length}=this.course;
+      // Include a crossing exactly at the deadline, never a later physics step.
+      if(this.finishDeadline!==null)dt=Math.min(dt,this.remaining);
       this.elapsed+=dt;
       const gas=keys.has('ArrowUp')||keys.has('KeyW'), brake=keys.has('ArrowDown')||keys.has('KeyS');
       const turn=Number(keys.has('ArrowLeft')||keys.has('KeyA'))-Number(keys.has('ArrowRight')||keys.has('KeyD'));
@@ -116,7 +154,7 @@
       const boosting=this.boost>0, mini=this.miniBoost>0;
       const max=(boosting?80:mini?66:57)*this.tuning.topSpeed;
       if(stunned)this.speed=blend(this.speed,0,this.gear.hitKind==='fly'?4.6:2.6,dt);
-      else if(brake && this.speed>1)this.speed=Math.max(0,this.speed-35*dt);
+      else if(brake && this.speed>1)this.speed=Math.max(0,this.speed-35*this.tuning.grip*dt);
       else if(brake && !gas)this.speed=Math.max(-10,this.speed-12*dt);
       else if(gas || boosting || mini){
         const driveForce=boosting?42*this.tuning.boost:mini?32*this.tuning.boost:24*this.tuning.acceleration;
@@ -128,7 +166,15 @@
       const rate=(1.87-.66*Math.min(1,Math.abs(this.speed)/57))*(this.drift?1.32:1)*this.tuning.steering;
       const driftTurn=this.drift ? this.steer*.72+this.drift*.28 : this.steer;
       this.heading+=driftTurn*rate*clamp(Math.abs(this.speed)/6,0,1)*Math.sign(this.speed)*dt;
-      this.travel+=angle(this.heading-this.travel)*(1-Math.exp(-(this.drift?2.7:9)*dt));
+      // At full steering and 57 m/s, yaw rate / response gives the
+      // sustained drift angle. Grip also determines normal tire recovery.
+      const driftLimit=this.tuning.driftAngle*Math.PI/180;
+      const response=this.drift ? 1.21*1.32*this.tuning.steering/driftLimit : 9*this.tuning.grip;
+      this.travel+=angle(this.heading-this.travel)*(1-Math.exp(-response*dt));
+      if(this.drift){
+        const yaw=angle(this.heading-this.travel);
+        this.travel+=yaw-clamp(yaw,-driftLimit,driftLimit);
+      }
       const slip=angle(this.heading-this.travel);
       if(this.drift && this.speed>0){
         // Sliding tires shed more speed as the kart moves farther sideways.
@@ -151,7 +197,7 @@
           this.laps.push(this.elapsed-this.lapStart);this.lapStart=this.elapsed;
           if(this.mode!=='practice' && this.lap>=2){
             this.done=true;this.boost=0;this.miniBoost=0;this.drift=0;
-            this.events.push('finish');break;
+            this.startFinishClock();break;
           }
           this.lap++;this.events.push('lap');
         }
@@ -162,16 +208,61 @@
       this.x+=Math.sin(this.travel)*distance;this.z+=Math.cos(this.travel)*distance;
       const hit=locate(this.x,this.z,this.index);
       const surface=sample(hit.i,hit.along,0);
-      const lane=clamp(hit.lane,-surface.left+1.55,surface.right-1.55);
-      if(Math.abs(hit.lane-lane)>.015){
-        const p=road[hit.i];this.x=p.x+p.dx*hit.along-p.dz*lane;this.z=p.z+p.dz*hit.along+p.dx*lane;
+      const p=road[hit.i],soft=this.track?.softEdges,basin=this.track?.basin;
+      let lane=hit.lane,contact=false;
+      const onIce=this.shoreline && hit.i>=basin.start && hit.i<=basin.end;
+      if(onIce){
+        // The racing line measures progress only. A hairpin can switch the
+        // nearest segment without the kart crossing any physical boundary.
+        const edge=this.shoreline(this.x,this.z);
+        if(edge){
+          const depth=Math.hypot(edge.dx,edge.dz);
+          const f=Math.min(1,(Math.abs(distance)+dt*6)/Math.max(depth,1e-6));
+          this.x+=edge.dx*f;this.z+=edge.dz*f;
+          lane+=(-p.dz*edge.dx+p.dx*edge.dz)*f;
+          contact=(Math.sin(this.travel)*edge.dx+Math.cos(this.travel)*edge.dz)*distance<0;
+        }
+        // Passing alongside a jump should not lift the kart off flat ice.
+        const ramp=clamp((20-Math.abs(lane))/6,0,1);
+        surface.y=12.79+(surface.y-12.79)*ramp;
+        surface.grade*=ramp;
+      }else{
+        const excess=lane-clamp(lane,-surface.left+1.55,surface.right-1.55);
+        if(Math.abs(excess)>.015){
+          if(soft){
+            const lateral=distance*Math.sin(p.heading-this.travel);
+            const limit=Math.max(0,Math.sign(excess)*lateral)+dt*6;
+            const correction=clamp(excess,-limit,limit);
+            this.x+=p.dz*correction;this.z-=p.dx*correction;
+            lane-=correction;
+            contact=excess*lateral>0;
+          }else{
+            lane-=excess;
+            this.x=p.x+p.dx*hit.along-p.dz*lane;
+            this.z=p.z+p.dz*hit.along+p.dx*lane;
+            contact=true;
+          }
+        }
+      }
+      if(contact && onIce){
+        // At a concave shore two edge tangents can trap the kart. Aim
+        // back toward the next bend only while pushing against the edge.
+        const direction=Math.cos(this.travel-surface.heading)*distance<0?-1:1;
+        const ahead=this.course.pose(hit.s+direction*40);
+        const escape=Math.atan2(ahead.x-this.x,ahead.z-this.z)+(this.speed<0?Math.PI:0);
+        this.travel+=angle(escape-this.travel)*(1-Math.exp(-12*dt));
+        this.heading+=angle(escape-this.heading)*(1-Math.exp(-6*dt));
+      }else if(contact){
         const tangent=surface.heading+(Math.cos(this.travel-surface.heading)<0?Math.PI:0);
         const impact=Math.abs(Math.sin(this.travel-tangent))*Math.abs(this.speed);
-        if(!this.done && this.crashDelay<=0 && impact>3){
-          this.speed*=Math.max(.48,1-impact*.018);this.crashDelay=.45;this.events.push('crash');this.drift=0;
+        const graze=soft && impact<14;
+        if(!graze && !this.done && this.crashDelay<=0 && impact>3){
+          this.speed*=soft ? Math.max(.72,1-impact*.008) : Math.max(.48,1-impact*.018);
+          this.crashDelay=soft ? .8 : .45;
+          this.events.push('crash');this.drift=0;
         }
-        this.travel+=angle(tangent-this.travel)*(1-Math.exp(-12*dt));
-        this.heading+=angle(tangent-this.heading)*(1-Math.exp(-4*dt));
+        this.travel+=angle(tangent-this.travel)*(1-Math.exp(-(graze?18:12)*dt));
+        if(!graze)this.heading+=angle(tangent-this.heading)*(1-Math.exp(-4*dt));
       }
       let delta=hit.s-this.s;
       if(delta>length/2)delta-=length;if(delta<-length/2)delta+=length;
@@ -180,6 +271,12 @@
     }
     // Expose the same finish timestamp as the rivals for targeting and pickups.
     get finish(){return this.done ? this.elapsed : 0;}
+    startFinishClock(){
+      if(this.rivals.length && this.finishDeadline===null)this.finishDeadline=this.worldTime+10;
+    }
+    get remaining(){
+      return this.finishDeadline===null?Infinity:Math.max(0,this.finishDeadline-this.worldTime);
+    }
     get worldTime(){return this.elapsed+this.runoutTime;}
     coastAfterFinish(dt) {
       this.runoutTime+=dt;
@@ -206,13 +303,14 @@
         if(r.finish){r.distance+=brakeAfterLine(r,dt,now-r.finish);continue;}
         const p=pose(r.distance), ahead=pose(r.distance+26);
         const curve=Math.min(1,Math.abs(angle(ahead.heading-p.heading)));
-        let target=([47,50,53][r.index]-curve*19)+Math.sin(r.distance*.005+r.index)*1.7;
-        let response=.57;
+        const tuning=r.tuning??=window.KartGarage.performanceOn(r.kart,this.track);
+        let target=[47,50,53][r.index]*tuning.topSpeed-curve*19/tuning.grip+Math.sin(r.distance*.005+r.index)*1.7;
+        let response=.57*tuning.acceleration;
         if(r.gear?.hitUntil>now){target=0;response=r.gear.hitKind==='fly'?4.6:2.6;}
-        else if(r.gear?.boostUntil>now){target+=23;response=1;}
+        else if(r.gear?.boostUntil>now){target+=23*tuning.boost;response=1;}
         r.speed=blend(r.speed,target,response,dt);
         r.distance+=r.speed*dt;
-        if(r.distance>=length*2){r.finish=now;continue;}
+        if(r.distance>=length*2 && (this.finishDeadline===null || now<=this.finishDeadline)){r.finish=now;this.startFinishClock();continue;}
         const racingLine=this.items?[-7.3,7.3,-2.4]:[-3.4,3.4,.3];
         const surface=pose(r.distance);
         const laneTarget=clamp(racingLine[r.index]+Math.sin(r.distance*.015+r.index)*.8,
