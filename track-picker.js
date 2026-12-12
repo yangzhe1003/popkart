@@ -30,6 +30,8 @@
   }
 
   function init(tracks, initialId, onSelect) {
+    tracks = [...tracks].sort((a,b) => a.difficulty - b.difficulty);
+    const filters = document.getElementById('track-filters');
     const group = document.getElementById('track-options');
     const hero = document.querySelector('.hero');
     const difficulty = hero.querySelector('.difficulty');
@@ -42,7 +44,9 @@
       button.setAttribute('role', 'radio');
       button.style.setProperty('--track-color', track.color);
       caption.textContent = track.name;
-      button.append(routeThumbnail(track.rows), caption);
+      const level = document.createElement('small');
+      level.textContent = track.difficulty + '级';
+      button.append(routeThumbnail(track.rows), caption, level);
       return button;
     });
     group.replaceChildren(...buttons);
@@ -56,9 +60,10 @@
         button.tabIndex = i === selected ? 0 : -1;
         button.setAttribute('aria-checked', String(i === selected));
       });
-      hero.dataset.course = track.id;
-      if (track.id === 'village') hero.style.removeProperty('--track-preview');
-      else hero.style.setProperty('--track-preview', 'url("assets/previews/' + track.id + '.webp")');
+      const preview = track.baseId || track.id;
+      hero.dataset.course = preview;
+      if (preview === 'village') hero.style.removeProperty('--track-preview');
+      else hero.style.setProperty('--track-preview', 'url("assets/previews/' + preview + '.webp")');
       document.getElementById('track-title').textContent = track.name;
       document.getElementById('track-kicker').textContent = track.kicker;
       document.getElementById('track-distance').textContent = lengthInKm(track.rows);
@@ -67,21 +72,38 @@
       difficulty.querySelectorAll('i').forEach((bar, i) => bar.classList.toggle('filled', i < track.difficulty));
       onSelect(track);
     }
+    const all = tracks.map((_,i) => i);
+    let visible = all;
+    const choices = ['全部','1级 入门','2级 简单','3级 进阶','4级 困难','5级 极限'];
+    filters.replaceChildren(...choices.flatMap((label,level) => {
+      if (level && !tracks.some(track => track.difficulty === level)) return [];
+      const filter = document.createElement('button');
+      filter.type = 'button';
+      filter.textContent = label;
+      filter.setAttribute('aria-pressed', String(!level));
+      filter.onclick = () => {
+        for (const choice of filters.children) choice.setAttribute('aria-pressed', String(choice === filter));
+        visible = all.filter(i => !level || tracks[i].difficulty === level);
+        buttons.forEach((button,i) => button.hidden = !visible.includes(i));
+        if (!visible.includes(selected)) select(visible[0]);
+      };
+      return filter;
+    }));
     buttons.forEach((button, index) => {
       button.onclick = () => select(index);
       button.onkeydown = event => {
-        const count = buttons.length;
+        const count = visible.length, current = visible.indexOf(index);
         let next;
         switch (event.key) {
-          case 'ArrowLeft': case 'ArrowUp': next = (index + count - 1) % count; break;
-          case 'ArrowRight': case 'ArrowDown': next = (index + 1) % count; break;
+          case 'ArrowLeft': case 'ArrowUp': next = (current + count - 1) % count; break;
+          case 'ArrowRight': case 'ArrowDown': next = (current + 1) % count; break;
           case 'Home': next = 0; break;
           case 'End': next = count - 1; break;
           default: return;
         }
         event.preventDefault();
-        buttons[next].focus();
-        select(next);
+        select(visible[next]);
+        buttons[visible[next]].focus();
       };
     });
     select(Math.max(0, tracks.findIndex(track => track.id === initialId)));

@@ -68,3 +68,9 @@ kart-wheels.js 按原轮毂中心、车轴和轮胎尺寸生成圆润胎肩、�
 黑妞（dizni）、宝宝（bazzi）和小乖（uni）的模型、骨架、脸部贴图和服装贴图取自端游 p3553。网页版依据 itemTable.kml 的人物原色与高光合成服装，并按原版双层脸部贴图还原宝宝的表情。每位车手的 24 个关节、蒙皮和驾驶动作均随各自模型封装在 assets/drivers 内，可离线加载。[黑妞角色包](https://github.com/kbl13350/KartSim/blob/6c631c8ca1c8ad5986823602b1b5da181052a9e4/mirror/p3553/character_dizni.rho) · [宝宝角色包](https://github.com/kbl13350/KartSim/blob/6c631c8ca1c8ad5986823602b1b5da181052a9e4/mirror/p3553/character_bazzi.rho) · [小乖角色包](https://github.com/kbl13350/KartSim/blob/6c631c8ca1c8ad5986823602b1b5da181052a9e4/mirror/p3553/character_uni.rho)
 
 直行、左右转向分别使用 f40、f41、f42。宝宝使用自己角色包内的动作，黑妞和小乖使用端游的公共动作。网格与骨架的转换参考 kartemu 的人物导出器。[公共驾驶动作](https://github.com/kbl13350/KartSim/blob/6c631c8ca1c8ad5986823602b1b5da181052a9e4/mirror/p3553/character_common.rho) · [kartemu 人物导出器](https://github.com/denjhang/kartemu/blob/7342bda855d1959e3112753d439b3dcbcbd0ffc9/tools/char_gltf.py)
+
+## 赛道索引与反向挑战
+
+根目录的 track-catalog.csv 根据 [KartSim 赛道目录](https://github.com/kbl13350/KartSim/blob/6c631c8ca1c8ad5986823602b1b5da181052a9e4/server-go/internal/data/economy/track-directory.json) 整理。保留目录中的难度值（0 至 6）、地区版、旧版和反向记录。每行对应一个目录 ID，多个 ID 可能使用同一条路线。“仅目录”表示只有资料，游戏中无法选择。
+
+五条本地反向挑战使用项目已有正向场景、路牌和预览，反转行驶路线与左右边界，独立计时。冰河反向在开阔冰面采用较窄的行驶范围。反向挑战没有使用端游反向版的独立场景数据。

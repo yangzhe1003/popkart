@@ -272,7 +272,7 @@
       const motion=actor.bodyAnimation;
       const deployment=motion?T.MathUtils.smoothstep(motion.time/motion.duration,.30,.82):0;
       const intensity=Math.sqrt(this.power);
-      const length=intensity*(1.93+.67*clamp(Math.abs(speed)/76,0,1)+this.pulse*.87);
+      const length=intensity*(1.42+.48*clamp(Math.abs(speed)/76,0,1)+this.pulse*.56);
       this.count=0;this.spill.count=0;
       actor.model.updateMatrix();
       roadFacing.setFromAxisAngle(vertical,actor.model.rotation.y);

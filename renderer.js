@@ -121,7 +121,7 @@
       }
       this.skyColor.setHex(track.sky);
       this.scene.fog=track.fogRange?new T.Fog(track.fog,...track.fogRange):new T.FogExp2(track.fog,track.density);
-      this.clouds.visible=track.id==='village';
+      this.clouds.visible=(track.baseId||track.id)==='village';
       await this.renderer.compileAsync(this.scene,this.camera);
     }
     makeActor(car,i) {

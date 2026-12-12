@@ -90,4 +90,34 @@
     track.music=playlists[track.id];
     track.surface=surfaces[track.id];
   }
+  // Local reverse challenges share the forward scene. Keep row zero at the
+  // finish and swap the left/right bounds as the driving direction changes.
+  for(const id of ['village','forest','desert','glacier','mine']){
+    const base=window.KartTracks.find(track=>track.id===id);
+    const n=base.rows.length;
+    const rows=base.rows.map((_,i)=>{
+      const [x,y,z,left,right]=base.rows[(n-i)%n];
+      return [x,y,z,right,left];
+    });
+    const reverse={...base,id:id+'-reverse',baseId:id,rows,name:base.name+'·反向',
+      english:base.english+' · REVERSE',kicker:'反向挑战'};
+    if(base.pickups){
+      const length=rows.reduce((sum,[x,,z],i)=>{
+        const next=rows[(i+1)%n];
+        return sum+Math.hypot(next[0]-x,next[2]-z);
+      },0);
+      reverse.pickups=base.pickups.map(([s,lane])=>[length-s,-lane]);
+    }
+    if(base.basin){
+      // Approach the ice ramps from behind on a narrower line. The forward
+      // shoreline has concave pockets that trap karts coming the other way.
+      delete reverse.basin;
+      for(let i=base.basin.start;i<=base.basin.end;i++){
+        const row=rows[n-i];
+        row[3]=Math.min(row[3],18);
+        row[4]=Math.min(row[4],18);
+      }
+    }
+    window.KartTracks.push(reverse);
+  }
 })();
