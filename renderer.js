@@ -7,6 +7,11 @@
     const data=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));
     return new GLTFLoader().parseAsync(data.buffer,'');
   }
+  async function loadDriver(encoded){
+    const asset=await loadModel(encoded);
+    window.KartDriverGeometry.refine(asset.scene.getObjectByName('body'));
+    return asset;
+  }
   function disposeTrack(group){
     if(!group)return;
     group.removeFromParent();
@@ -75,7 +80,7 @@
     }
     async init(){
       const models=window.KartModels;
-      const [car,driver]=await Promise.all([loadModel(models.car),loadModel(models.driver)]);
+      const [car,driver]=await Promise.all([loadModel(models.car),loadDriver(models.driver)]);
       this.defaultKartId=window.KartGarage.cars[0].id;
       window.KartFinish.prepare(car.scene,this.defaultKartId);
       this.kartModels=new Map([[this.defaultKartId,car]]);
@@ -153,7 +158,7 @@
       this.kartModels.set(id,asset);
     }
     async registerDriver(id,encoded){
-      if(!this.driverModels.has(id))this.driverModels.set(id,await loadModel(encoded));
+      if(!this.driverModels.has(id))this.driverModels.set(id,await loadDriver(encoded));
     }
     seatDriver(actor,id){
       if(actor.driverId===id)return;

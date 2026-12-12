@@ -6,6 +6,6 @@
     {id:'bazzi',name:'宝宝',color:'#fb020a'},
     {id:'uni',name:'小乖',color:'#30d2d4'}
   ];
-  for(const driver of drivers)driver.preview='assets/drivers/previews/'+driver.id+'.webp';
+  for(const driver of drivers)driver.preview='assets/drivers/previews/'+driver.id+'.webp?v=2';
   window.KartDriverRoster=drivers;
 })();
